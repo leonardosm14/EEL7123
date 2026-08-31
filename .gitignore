@@ -1,1 +1,7 @@
 .ipynb_checkpoints
+*.aux
+*.fls
+*.log
+*.out
+*.gz
+*.fdb_latexmk

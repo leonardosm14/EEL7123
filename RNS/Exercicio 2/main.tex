@@ -1,0 +1,266 @@
+\documentclass[12pt]{article}  % Define a classe do documento e tamanho da fonte
+\usepackage[a4paper, margin=2cm]{geometry}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{amsmath}
+\usepackage{hyperref}
+\usepackage{amssymb}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc}
+\usepackage{subcaption}
+
+\begin{document}
+
+
+\title{Hardware para Conversão RNS-Binário}
+\author{Leonardo Marques}         % Autor
+\date{\today}             % Data automática
+
+\maketitle                % Gera o título
+
+\begin{enumerate}
+	\item Para o conjunto modular $\{m_1, m_2, m_3\} = \{2^7, 2^7-1, 2^7+1\}$ e uma faixa dinâmica de $\sim$21 bits:
+
+	\begin{itemize}
+		\item[a.] \textbf{Obtenha a estrutura de hardware para fazer a conversão binário-RNS, use compressores e somadores modulares que foram vistos em sala de aula. [3.5 pontos]}
+
+		\vspace{0.8em}
+		\textbf{R:} Um número inteiro de 21 bits, representado como $X = \{x_{20}, x_{19}, \cdots, x_1, x_0\}$, pode ser separado em três grupos de 7 bits e representando de forma binária como:
+
+		\[
+			X = \sum_{i=0}^{20} 2^ix_i= 2^{2n}N_2 + 2^nN_1+N_0,
+		\]
+
+		tal que $N_0 = \{x_6, x_5, x_4, x_3, x_2, x_1, x_0\}$, $N_1 = \{x_{13}, x_{12}, x_{11}, x_{10}, x_9, x_8, x_7\}$ e $N_2 = \{x_{20}, x_{19}, x_{18}, x_{17}, x_{16}, x_{15}, x_{14}\}$.
+
+		Agora vamos calcular os conversores para cada canal (base modular), com $n = 7$:
+
+		\begin{itemize}
+			\item Canal $m_1 = 2^7$: 
+
+		\[
+			\begin{aligned}
+			|X|_{2^7} &= |2^{14}N_2 + 2^7N_1 + N_0|_{2^7}\\
+			|X|_{2^7} &= ||2^{14}|_{2^7}N_2 + |2^7|_{2^7}N_1 + N_0|_{2^7}\\
+			|X|_{2^7} &= |0 \times N_2 + 0 \times N_1 + N_0|_{2^7}\\
+			|X|_{2^7} &= |N_0|_{2^7} = N_0
+			\end{aligned}
+		\]
+
+		Ou seja, o canal 1 apenas trunca nos sete bits menos significativos (6-0).
+
+		\item Canal $m_2 = 2^7-1$: 
+
+		\[
+			\begin{aligned}
+			|X|_{2^7-1} &= |2^{14}N_2 + 2^7N_1 + N_0|_{2^7-1}\\
+			|X|_{2^7-1} &= ||2^{14}|_{2^7-1}N_2 + |2^7|_{2^7-1}N_1 + N_0|_{2^7-1}\\
+			|X|_{2^7-1} &= |1 \times N_2 + 1 \times N_1 + N_0|_{2^7-1}\\
+			|X|_{2^7-1} &= |N_2 + N_1 + N_0|_{2^7-1}
+			\end{aligned}
+		\]
+
+		\item Canal $m_3 = 2^7+1$: 
+
+		\[
+			\begin{aligned}
+			|X|_{2^7+1} &= |2^{14}N_2 + 2^7N_1 + N_0|_{2^7+1}\\
+			|X|_{2^7+1} &= ||2^{14}|_{2^7+1}N_2 + |2^7|_{2^7+1}N_1 + N_0|_{2^7+1}\\
+			|X|_{2^7+1} &= |1 \times N_2 -1 \times N_1 + N_0|_{2^7+1}\\
+			|X|_{2^7+1} &= |N_2 - N_1 + N_0|_{2^7+1}
+			\end{aligned}
+		\]
+
+		\end{itemize}
+		
+		Portanto, nosso hardware será:
+
+		\input{hardware_1}
+
+		\item[b.] \textbf{Obtenha a estrutura de hardware para fazer a conversão RNS-binário, use o algoritmo novo CRT-I para a resolução, use compressores e somadores modulares que foram vistos em sala de aula para a implementação. [3.5 pontos]}
+
+		\vspace{0.8em}
+
+		\textbf{R:} A conversão de RNS a binário é obtida usando o novo Teorema Chinês do Resto:
+
+		\[
+			X = \left|\sum_{i=1}^{3} V_iR_i\right|_{\hat m_1} m_1 + R_1,
+		\]
+
+		onde $V_i = \dfrac{\left|\hat m_i^{-1}\right|_{m_i}\hat m_i}{m_1}$, $\hat m_i = \dfrac{M}{m_i}$, $\left|\hat m_i^{-1}\right|_{m_i}$ é a inversa multiplicativa de $\hat m_i$ e $R_i$ são as entradas residuais.
+
+		Para $\{m_1,m_2,m_3\}=\{2^7,2^7-1,2^7+1\}$, com $n=7$:
+
+		\[
+			\begin{aligned}
+				\hat m_1 &= m_2m_3 = (2^n-1)(2^n+1) = 2^{2n}-1 = 2^{14}-1 = 16383\\
+				\hat m_2 &= m_1m_3 = 2^7\cdot129 = 16512\\
+				\hat m_3 &= m_1m_2 = 2^7\cdot127 = 16256
+			\end{aligned}
+		\]
+
+		\textbf{Cálculo das inversas multiplicativas:}
+		\begin{itemize}
+			\item $\left|\hat m_1\right|_{m_1} = |2^{14}-1|_{2^7} = -1 \equiv 2^7-1$ em $m_1$, e como $|(-1)\cdot(-1)|_{m_1}\equiv1$, temos
+			\[
+				\left|\hat m_1^{-1}\right|_{m_1} = 2^7-1 = 127.
+			\]
+			\item $\left|\hat m_2\right|_{m_2} = |2^7\cdot 129|_{127} \equiv 1\cdot2 = 2$, e $|2\cdot64|_{127}\equiv1$, logo
+			\[
+				\left|\hat m_2^{-1}\right|_{m_2} = 2^{n-1} = 64.
+			\]
+			\item $\left|\hat m_3\right|_{m_3} = |2^7\cdot127|_{129} \equiv(-1)(-2)=2$, e $|2\cdot65|_{129}\equiv1$, logo
+			\[
+				\left|\hat m_3^{-1}\right|_{m_3} = 2^{n-1}+1 = 65.
+			\]
+		\end{itemize}
+
+		\textbf{Cálculo dos coeficientes $V_i$ (reduzidos módulo $\hat m_1$):}
+		\[
+			V_2 = \frac{\left|\hat m_2^{-1}\right|_{m_2}\hat m_2}{m_1} = \frac{64\cdot16512}{128} = 8256 = 2^{13}+2^{6},
+		\]
+		\[
+			V_3 = \frac{\left|\hat m_3^{-1}\right|_{m_3}\hat m_3}{m_1} = \frac{65\cdot16256}{128} = 8255 = 2^{13}+2^{6}-1,
+		\]
+		\[
+			V_1 = \left|-\left(V_2+V_3\right)\right|_{\hat m_1} = \left|-m_1\right|_{\hat m_1} = 16383-128 = 16255.
+		\]
+
+		Note que, como $\hat m_1 = 2^{14}-1$, multiplicar por uma potência de $2$ equivale apenas a uma \emph{rotação} de bits em um campo de 14 bits (pois $|2^{14}|_{\hat m_1}=1$), e negar um valor equivale ao complemento a 1 em 14 bits (pois $|-Z|_{\hat m_1} = (2^{14}-1)-Z = \overline{Z}$). Assim, a soma $\left|V_1R_1+V_2R_2+V_3R_3\right|_{\hat m_1}$ pode ser expressa unicamente com quatro vetores de 14 bits, sem multiplicadores:
+
+		\[
+			A = \overline{r}_{1,6}\overline{r}_{1,5}\overline{r}_{1,4}\overline{r}_{1,3}\overline{r}_{1,2}\overline{r}_{1,1}\overline{r}_{1,0}\;1111111
+		\]
+		\[
+			B = r_{2,0}r_{2,6}r_{2,5}r_{2,4}r_{2,3}r_{2,2}r_{2,1}\;r_{2,0}r_{2,6}r_{2,5}r_{2,4}r_{2,3}r_{2,2}r_{2,1}
+		\]
+		\[
+			C = (r_{3,0}\vee r_{3,7})r_{3,6}r_{3,5}r_{3,4}r_{3,3}r_{3,2}r_{3,1}\;(r_{3,7}\vee r_{3,0})r_{3,6}r_{3,5}r_{3,4}r_{3,3}r_{3,2}r_{3,1}
+		\]
+		\[
+			D = 111111\;\overline{r}_{3,7}\overline{r}_{3,6}\overline{r}_{3,5}\overline{r}_{3,4}\overline{r}_{3,3}\overline{r}_{3,2}\overline{r}_{3,1}\overline{r}_{3,0}
+		\]
+
+		sendo $A$ associado a $\left|-2^7R_1\right|_{\hat m_1}$, $B$ a $\left|(2^{13}+2^6)R_2\right|_{\hat m_1}$, $C$ a $\left|(2^{13}+2^6)R_3\right|_{\hat m_1}$ e $D$ a $\left|-R_3\right|_{\hat m_1}$. As posições marcadas com valor fixo ($1111111$ em $A$ e $111111$ em $D$) correspondem aos bits de \emph{padding} criados pelo deslocamento e pelo complemento a 1, e já absorvem integralmente o fator corretor — não sendo necessário nenhum termo adicional de correção, ao contrário do que ocorre nos módulos $2^n+1$.
+
+		Assim,
+		\[
+			Y = \left|A+B+C+D\right|_{2^{14}-1},
+		\]
+		obtido por dois estágios de \textbf{EAC+CSA} seguidos de um \textbf{EAC+CPA} módulo $2^{14}-1$ (exatamente como na Figura 2 do exemplo resolvido), e o resultado final é obtido por simples concatenação de bits, sem necessidade de somador adicional:
+		\[
+			X = Y\cdot 128 + R_1 \qquad (21 \text{ bits}).
+		\]
+
+		\textit{Verificação numérica:} para $X=300$, tem-se $R_1=44$, $R_2=46$, $R_3=42$. Calculando $Y=\left|V_1R_1+V_2R_2+V_3R_3\right|_{16383}=2$, obtém-se $X = 128\cdot2+44=300$, confirmando a validade da fórmula.
+
+		\end{itemize}
+
+			\item Para o conjunto modular $\{m_1, m_2, m_3\} = \{2^7, 2^7-3, 2^7-5\}$ e uma faixa dinâmica de $\sim$21 bits:
+
+			\begin{itemize}
+				\item[c.] \textbf{Obtenha a estrutura de hardware para a conversão binário–RNS. Para os módulos $2^7-3$ e $2^7-5$, obtenha os compressores modulares correspondentes e monte a rede de compressão. Não é necessário especificar o somador modular final. [2 pontos]}
+
+				\vspace{0.8em}
+				\textbf{R:} A partição de $X$ (21 bits) é a mesma do item anterior:
+				\[
+					X = 2^{14}N_2+2^7N_1+N_0,
+				\]
+				com $N_0,N_1,N_2$ blocos de 7 bits. Diferente do conjunto anterior, aqui $m_2=2^7-3$ e $m_3=2^7-5$ \textbf{não} são da forma $2^n\pm1$, logo $2^7$ não se reduz a $\pm1$ nesses módulos — é necessário calcular os pesos $|2^7|_{m_i}$ e $|2^{14}|_{m_i}$ explicitamente.
+
+				\begin{itemize}
+					\item \textbf{Canal $m_1=2^7$:} idêntico ao item (a), $|X|_{2^7}=N_0$ (truncamento direto).
+
+					\item \textbf{Canal $m_2=2^7-3=125$:}
+					\[
+						\begin{aligned}
+							|2^7|_{125} &= 2^7-125 = 3, \qquad |2^{14}|_{125} = |3^2|_{125} = 9,\\
+							|X|_{125} &= |9N_2+3N_1+N_0|_{125}.
+						\end{aligned}
+					\]
+
+					Expressando os pesos em potências de 2 ($9=2^3+2^0$, $3=2^1+2^0$), a multiplicação por constante vira apenas deslocamentos com fiação fixa, sem multiplicadores reais:
+					\[
+						9N_2 = (N_2\!\ll\!3)+N_2, \qquad 3N_1 = (N_1\!\ll\!1)+N_1.
+					\]
+					Assim, os operandos a somar são $N_0$, $N_1$, $N_1\!\ll\!1$, $N_2$ e $N_2\!\ll\!3$ (5 vetores). A rede de compressão reduz esses 5 operandos a 2 (soma e carry) usando $5-2=3$ estágios de compressores 3:2 (CSA):
+					\[
+						\begin{aligned}
+							\text{CSA}_1&:\ (N_0,\ N_1,\ N_1\!\ll\!1) \longrightarrow (S_1,C_1)\\
+							\text{CSA}_2&:\ (S_1,\ C_1,\ N_2) \longrightarrow (S_2,C_2)\\
+							\text{CSA}_3&:\ (S_2,\ C_2,\ N_2\!\ll\!3) \longrightarrow (S_3,C_3)
+						\end{aligned}
+					\]
+					restando aplicar $(CPA)_{125}(S_3,C_3)$ para obter $|X|_{125}$ (somador final não solicitado).
+
+					\item \textbf{Canal $m_3=2^7-5=123$:}
+					\[
+						\begin{aligned}
+							|2^7|_{123} &= 2^7-123 = 5, \qquad |2^{14}|_{123} = |5^2|_{123} = 25,\\
+							|X|_{123} &= |25N_2+5N_1+N_0|_{123}.
+						\end{aligned}
+					\]
+
+					Decompondo $25=2^4+2^3+2^0$ e $5=2^2+2^0$:
+					\[
+						25N_2 = (N_2\!\ll\!4)+(N_2\!\ll\!3)+N_2, \qquad 5N_1 = (N_1\!\ll\!2)+N_1.
+					\]
+					Agora são 6 operandos ($N_0$, $N_1$, $N_1\!\ll\!2$, $N_2$, $N_2\!\ll\!3$, $N_2\!\ll\!4$), exigindo $6-2=4$ estágios de CSA:
+					\[
+						\begin{aligned}
+							\text{CSA}_1&:\ (N_0,\ N_1,\ N_1\!\ll\!2) \longrightarrow (S_1,C_1)\\
+							\text{CSA}_2&:\ (S_1,\ C_1,\ N_2) \longrightarrow (S_2,C_2)\\
+							\text{CSA}_3&:\ (S_2,\ C_2,\ N_2\!\ll\!3) \longrightarrow (S_3,C_3)\\
+							\text{CSA}_4&:\ (S_3,\ C_3,\ N_2\!\ll\!4) \longrightarrow (S_4,C_4)
+						\end{aligned}
+					\]
+					restando aplicar $(CPA)_{123}(S_4,C_4)$ para obter $|X|_{123}$ (somador final não solicitado).
+				\end{itemize}
+
+				\item[d.] \textbf{Obtenha a resolução da conversão RNS–binário utilizando o novo algoritmo CRT-I. Não é necessário projetar a estrutura de hardware. [1 ponto]}
+
+				\vspace{0.8em}
+
+				Para $\{m_1,m_2,m_3\}=\{128,125,123\}$:
+				\[
+					\begin{aligned}
+						M &= 128\cdot125\cdot123 = 1\,968\,000,\\
+						\hat m_1 &= m_2m_3 = 125\cdot123 = 15375,\\
+						\hat m_2 &= m_1m_3 = 128\cdot123=15744,\\
+						\hat m_3 &= m_1m_2 = 128\cdot125=16000.
+					\end{aligned}
+				\]
+
+				\textbf{Inversas multiplicativas:}
+				\begin{itemize}
+					\item $\left|\hat m_1\right|_{m_1} = |15375|_{128} = 15$. Resolvendo $|15x|_{128}=1$ (Euclides estendido) obtém-se $\left|\hat m_1^{-1}\right|_{m_1} = 111$.
+					\item $\left|\hat m_2\right|_{m_2} = |15744|_{125} = 119 \equiv -6$. Como $|6\cdot21|_{125}=1$, então $|-6|^{-1}_{125}=-21\equiv104$, logo $\left|\hat m_2^{-1}\right|_{m_2} = 104$.
+					\item $\left|\hat m_3\right|_{m_3} = |16000|_{123} = 10$. Como $|10\cdot37|_{123}=1$, então $\left|\hat m_3^{-1}\right|_{m_3} = 37$.
+				\end{itemize}
+
+				\textbf{Coeficientes $V_i$:}
+				\[
+					\begin{aligned}
+						V_2 &= \frac{104\cdot15744}{128} = 104\cdot123 = 12792,\\
+						V_3 &= \frac{37\cdot16000}{128} = 37\cdot125 = 4625,\\
+						V_1 &= \left|-(V_2+V_3)\right|_{\hat m_1} = \left|-17417\right|_{15375} = 13333.
+					\end{aligned}
+				\]
+
+				Como $m_2=5^3$ e $m_3=3\cdot41$ não têm relação de potência de 2 com $\hat m_1=15375$ (diferentemente do item b, em que $\hat m_1=2^{14}-1$), aqui os produtos $V_iR_i$ exigem multiplicadores reais (constantes $13333$, $12792$ e $4625$), não sendo possível reduzir a simples rotações/complementos de bits. A conversão final é dada por:
+				\[
+					Y = \left|13333\,R_1 + 12792\,R_2 + 4625\,R_3\right|_{15375}, \qquad X = 128\,Y + R_1.
+				\]
+
+				\textit{Verificação numérica:} para $X=300$: $R_1=44$, $R_2=50$, $R_3=54$.
+
+				$13333\cdot44+12792\cdot50+4625\cdot54 = 1\,476\,002,$\\
+				$|1\,476\,002|_{15375} &=2=Y,$\\
+				$X = 128\cdot2+44 = 300.$
+
+			\end{itemize}
+
+\end{enumerate}
+
+\end{document}
