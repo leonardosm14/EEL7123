@@ -1,0 +1,82 @@
+\begin{tikzpicture}[
+    fa/.style={draw, rectangle, minimum width=1.2cm, minimum height=1cm, inner sep=0pt, fill=blue!5},
+    buf/.style={draw, rectangle, minimum width=1.2cm, minimum height=1cm, inner sep=0pt, fill=gray!15},
+    >=stealth,
+    node distance=0.8cm
+]
+
+% Ordem MSB (esquerda) -> LSB (direita): fa7 ... fa0
+\node[fa]  (fa0) at (0,0) {FA0};
+\node[fa,  left=of fa0] (fa1) {FA1};
+\node[fa,  left=of fa1] (fa2) {FA2};
+\node[fa,  left=of fa2] (fa3) {FA3};
+\node[fa,  left=of fa3] (fa4) {FA4};
+\node[fa,  left=of fa4] (fa5) {FA5};
+\node[fa,  left=of fa5] (fa6) {FA6};
+\node[buf, left=of fa6] (fa7) {FA7};
+
+% Buffers (0,0) recoloridos
+\begin{scope}
+\node[buf, fit=(fa1)] {};
+\node[buf, fit=(fa3)] {};
+\end{scope}
+% (fit acima é só decorativo; caso não use a lib fit, comente as duas linhas acima
+%  e troque manualmente fa1 e fa3 para \node[buf] em vez de \node[fa])
+
+% Cascata de carry interna (automática, faz parte do chip)
+\draw[->] (fa0.west) -- (fa1.east);
+\draw[->] (fa1.west) -- (fa2.east);
+\draw[->] (fa2.west) -- (fa3.east);
+\draw[->] (fa3.west) -- (fa4.east);
+\draw[->] (fa4.west) -- (fa5.east);
+\draw[->] (fa5.west) -- (fa6.east);
+\draw[->] (fa6.west) -- (fa7.east);
+
+% Cin externo geral = 0 (entra no FA0)
+\draw[->] (fa0.east) ++(1,0) node[right] {$0$} -- (fa0.east);
+% Cout final do chip (não usado)
+\draw[->] (fa7.west) -- ++(-1,0) node[left] {$C_{out}$};
+
+% --- FA0: AND(u,v) ---
+\draw[->] ($(fa0.north)+(-0.3,0.8)$) node[above] {$u$} -- ($(fa0.north)+(-0.3,0)$);
+\draw[->] ($(fa0.north)+(0.3,0.8)$)  node[above] {$v$} -- ($(fa0.north)+(0.3,0)$);
+\draw[->] (fa0.south) -- ++(0,-0.6) node[below] {};
+
+% --- FA1: buffer -> out_uv ---
+\draw[->] ($(fa1.north)+(-0.3,0.8)$) node[above] {$0$} -- ($(fa1.north)+(-0.3,0)$);
+\draw[->] ($(fa1.north)+(0.3,0.8)$)  node[above] {$0$} -- ($(fa1.north)+(0.3,0)$);
+\coordinate (out_uv) at ($(fa1.south)+(0,-0.6)$);
+\draw[->] (fa1.south) -- (out_uv) node[below] {$s_1=uv$};
+
+% --- FA2: AND(w,x) ---
+\draw[->] ($(fa2.north)+(-0.3,0.8)$) node[above] {$w$} -- ($(fa2.north)+(-0.3,0)$);
+\draw[->] ($(fa2.north)+(0.3,0.8)$)  node[above] {$x$} -- ($(fa2.north)+(0.3,0)$);
+\draw[->] (fa2.south) -- ++(0,-0.6) node[below] {};
+
+% --- FA3: buffer -> out_wx ---
+\draw[->] ($(fa3.north)+(-0.3,0.8)$) node[above] {$0$} -- ($(fa3.north)+(-0.3,0)$);
+\draw[->] ($(fa3.north)+(0.3,0.8)$)  node[above] {$0$} -- ($(fa3.north)+(0.3,0)$);
+\coordinate (out_wx) at ($(fa3.south)+(0,-0.6)$);
+\draw[->] (fa3.south) -- (out_wx) node[below] {$s_3=wx$};
+
+% --- FA4: AND(y,z) ---
+\draw[->] ($(fa4.north)+(-0.3,0.8)$) node[above] {$y$} -- ($(fa4.north)+(-0.3,0)$);
+\draw[->] ($(fa4.north)+(0.3,0.8)$)  node[above] {$z$} -- ($(fa4.north)+(0.3,0)$);
+\draw[->] (fa4.south) -- ++(0,-0.6) node[below] {};
+
+% --- FA5: OR parcial (out_uv OR yz) ---
+\draw[->] ($(fa5.north)+(-0.4,0.8)$) node[above] {$s_1$} -- ($(fa5.north)+(-0.4,0)$);
+\draw[->] ($(fa5.north)+(0.4,0.8)$)  node[above] {$1$} -- ($(fa5.north)+(0.4,0)$);
+\draw[->] (fa5.south) -- ++(0,-0.6) node[below] {};
+
+% --- FA6: OR parcial (out_wx OR cin) ---
+\draw[->] ($(fa6.north)+(-0.4,0.8)$) node[above] {$s_3$} -- ($(fa6.north)+(-0.4,0)$);
+\draw[->] ($(fa6.north)+(0.4,0.8)$)  node[above] {$1$} -- ($(fa6.north)+(0.4,0)$);
+\draw[->] (fa6.south) -- ++(0,-0.6) node[below] {};
+
+% --- FA7: buffer final -> resultado ---
+\draw[->] ($(fa7.north)+(-0.3,0.8)$) node[above] {$0$} -- ($(fa7.north)+(-0.3,0)$);
+\draw[->] ($(fa7.north)+(0.3,0.8)$)  node[above] {$0$} -- ($(fa7.north)+(0.3,0)$);
+\draw[->] (fa7.south) -- ++(0,-0.8) node[below] {$s_7 = uv+wx+yz$};
+
+\end{tikzpicture}

@@ -1,0 +1,53 @@
+\begin{tikzpicture}[
+    fa/.style={draw, rectangle, minimum width=1.2cm, minimum height=1cm, fill=blue!5},
+    idle/.style={draw, rectangle, minimum width=1.2cm, minimum height=1cm, fill=gray!10},
+    >=stealth, node distance=1cm
+]
+
+\node[fa]   (p7) at (0,0) {FA};
+\node[fa,   right=of p7] (p6) {FA};
+\node[fa,   right=of p6] (p5) {FA};
+\node[fa,   right=of p5] (p4) {FA};
+\node[idle, right=of p4] (p3) {FA};
+\node[idle, right=of p3] (p2) {FA};
+\node[idle, right=of p2] (p1) {FA};
+\node[idle, right=of p1] (p0) {FA};
+
+\draw[->] (p0.west) -- (p1.east);
+\draw[->] (p1.west) -- (p2.east);
+\draw[->] (p2.west) -- (p3.east);
+\draw[->] (p3.west) -- (p4.east);
+\draw[->] (p4.west) -- (p5.east);
+\draw[->] (p5.west) -- (p6.east);
+\draw[->] (p6.west) -- (p7.east);
+
+\draw[->] (p0.east) ++(1,0) node[right] {$0$} -- (p0.east);
+\draw[->] (p7.west) -- ++(-1,0) node[left] {$C_{out}=f_4$};
+
+\foreach \n in {p0,p1,p2,p3} {
+    \draw[->] ($(\n.north)+(-0.3,0.8)$) node[above] {$0$} -- ($(\n.north)+(-0.3,0)$);
+    \draw[->] ($(\n.north)+(0.3,0.8)$)  node[above] {$0$} -- ($(\n.north)+(0.3,0)$);
+    \draw[->] (\n.south) -- ++(0,-0.7) node[below] {\scriptsize (n\~ao usado)};
+}
+
+\draw[->] ($(p4.north)+(-0.3,0.8)$) node[above] {$0$}   -- ($(p4.north)+(-0.3,0)$);
+\draw[->] ($(p4.north)+(0.3,0.8)$)  node[above] {$x_0$} -- ($(p4.north)+(0.3,0)$);
+\draw[->] (p4.south) -- ++(0,-0.7) node[below] {$f_0$};
+
+\draw[->] ($(p5.north)+(-0.3,0.8)$) node[above] {$w_0$} -- ($(p5.north)+(-0.3,0)$);
+\draw[->] ($(p5.north)+(0.3,0.8)$)  node[above] {$x_1$} -- ($(p5.north)+(0.3,0)$);
+\draw[->] (p5.south) -- ++(0,-0.7) node[below] {$f_1$};
+
+\draw[->] ($(p6.north)+(-0.3,0.8)$) node[above] {$w_1$} -- ($(p6.north)+(-0.3,0)$);
+\draw[->] ($(p6.north)+(0.3,0.8)$)  node[above] {$x_2$} -- ($(p6.north)+(0.3,0)$);
+\draw[->] (p6.south) -- ++(0,-0.7) node[below] {$f_2$};
+
+\draw[->] ($(p7.north)+(-0.3,0.8)$) node[above] {$w_2$} -- ($(p7.north)+(-0.3,0)$);
+\draw[->] ($(p7.north)+(0.3,0.8)$)  node[above] {$0$}   -- ($(p7.north)+(0.3,0)$);
+\draw[->] (p7.south) -- ++(0,-0.7) node[below] {$f_3$};
+
+\node[below=1.8cm of p5, align=center, text width=8cm] {
+    Para $2y+z$: mesma fiação, trocando $w\to y$ e $x\to z$.
+};
+
+\end{tikzpicture}

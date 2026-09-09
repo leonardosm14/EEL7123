@@ -1,0 +1,113 @@
+\documentclass[12pt]{article}  % Define a classe do documento e tamanho da fonte
+\usepackage[a4paper, margin=2cm]{geometry}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{amsmath}
+\usepackage{hyperref}
+\usepackage{amssymb}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc,fit}
+\usepackage{subcaption}
+
+
+\begin{document}
+
+\title{Exercícios de Hardware para Somadores}
+\author{Leonardo Marques}         % Autor
+\date{\today}             % Data automática
+
+\maketitle                % Gera o título
+
+\textbf{Usando unicamente um somador de 8 bits implemente:}
+
+\begin{enumerate}
+	\item[a.] Três somadores independentes de 2 bits (Full-Adder), cada um com carry-in e carry-out:
+
+	\textbf{R:} Como o somador disponível possui 8 bits e desejamos implementar três somadores independentes de 2 bits, são necessários seis bits para acomodar os três blocos somadores. Dessa forma, os dois bits mais significativos são preenchidos com zero.
+
+	Cada bloco somador de 2 bits é separado dos demais de forma que o carry gerado em uma operação não interfira nas outras operações. Assim, cada soma é realizada de forma independente, utilizando dois bits para representar suas entradas e saídas.
+
+	O circuito resultante pode ser representado por:
+
+	\begin{center}
+		\resizebox{0.8\textwidth}{!}{
+			\input{circuitos/circuito_a}
+		}
+	\end{center}
+	
+
+	\item[b.] Um circuito que implemente a função lógica de 6 variáveis $uv + wx + yz$:
+
+	\textbf{R:} Como é uma função lógica, temos $uv+wx+yz = (u\land v)\lor(w\land x)\lor(y\land z)$.
+
+	Usamos duas propriedades do Full-Adder:
+	\begin{itemize}
+	    \item Com $C_{in}=0$: $C_{out} = a\cdot b$ (implementa um AND de 2 entradas);
+	    \item Com $b=1$: $C_{out} = a + C_{in}\cdot\bar a = a \lor C_{in}$ (implementa um OR entre $a$ e o carry acumulado).
+	\end{itemize}
+
+	O carry interno entre bits \emph{adjacentes} do somador é automático (não precisa de fiação externa), mas para \emph{reutilizar} um carry em um bit não adjacente é necessário "expô-lo" em um pino de soma externo, usando um bit \emph{buffer} com $a=b=0$ (que apenas repete o $C_{in}$ na saída $s_i$, zerando o $C_{out}$ para isolar o restante da cadeia).
+
+	O mapeamento dos 8 bits do somador é:
+
+	\begin{center}
+	\resizebox{0.7\textwidth}{!}{
+	\begin{tabular}{c|c|c|c|c|l}
+		Bit & $a$ & $b$ & $C_{in}$ (real) & Saída relevante & Função \\
+		\hline
+		0 (LSB) & $u$ & $v$ & $0$ (externo) & $C_{out,0}=uv$ (interno) & AND$(u,v)$ \\
+		1 & $0$ & $0$ & $C_{out,0}$ (auto) & $s_1=uv$ (pino externo) & buffer $\to$ $s_1$ \\
+		2 & $w$ & $x$ & $C_{out,1}=0$ (auto) & $C_{out,2}=wx$ (interno) & AND$(w,x)$ \\
+		3 & $0$ & $0$ & $C_{out,2}$ (auto) & $s_3=wx$ (pino externo) & buffer $\to$ $s_3$ \\
+		4 & $y$ & $z$ & $C_{out,3}=0$ (auto) & $C_{out,4}=yz$ (interno) & AND$(y,z)$ \\
+		5 & $s_1$ & $1$ & $C_{out,4}=yz$ (auto) & $C_{out,5}=uv+yz$ (interno) & OR parcial \\
+		6 & $s_3$ & $1$ & $C_{out,5}$ (auto) & $C_{out,6}=uv+wx+yz$ (interno) & OR parcial \\
+		7 (MSB) & $0$ & $0$ & $C_{out,6}$ (auto) & $s_7=uv+wx+yz$ (\textbf{resultado}) & buffer final \\
+		\end{tabular}
+	}
+	\end{center}
+
+	O resultado final $uv+wx+yz$ aparece diretamente no pino de soma $s_7$.
+
+	\begin{center}
+		\resizebox{0.95\textwidth}{!}{
+			\input{circuitos/circuito_b}
+		}
+	\end{center}
+
+	\item[c.] Um circuito que implemente $2w+x$ e $2y+z$, onde $w,x,y,z$ são números de 3 bits:
+
+	\textbf{R:} $2w$ é $w$ deslocado 1 bit à esquerda. Usamos apenas 4 das 8 posições do somador (as 4 mais significativas), mantendo as 4 menos significativas ociosas (entradas 0,0) para garantir $C_{in}=0$ na primeira posição usada. O resultado (5 bits) sai nas 4 somas mais o $C_{out}$ final do chip. O mesmo padrão de fiação serve para $2y+z$, bastando trocar $(w,x)$ por $(y,z)$.
+
+	\begin{center}
+		\resizebox{0.85\textwidth}{!}{\input{circuitos/circuito_c}}
+	\end{center}
+
+	\item[d.] Um multiplicador $f=85y$, onde a entrada $y$ é de 4 bits e $f$ de 11 bits:
+
+	\textbf{R:} Como $85=01010101_2$, note que $85=17\times5$ e $5y=y+(y\ll2)$. Definindo $X=y\,|\,(y\ll4)$ (apenas justaposição de $y$, sem soma), temos $85y = X + (X\ll2)$. As posições 0 e 1 de $X$ não têm sobreposição e saem diretas ($f_0=y_0$, $f_1=y_1$); as demais exigem soma real, calculada em um único uso do somador de 8 bits.
+
+	\begin{center}
+		\resizebox{0.95\textwidth}{!}{\input{circuitos/circuito_d}}
+	\end{center}
+
+	\item[e.] Um circuito que compute a soma de três entradas sem sinal de 3 bits, resultando em uma saída de 5 bits:
+
+	\textbf{R:} Somamos $x+y$ nas 3 posições menos significativas (resultado parcial $p$, 4 bits, com $p_3$ exposto via buffer). Em seguida somamos $p+z$ nas 4 posições mais significativas, usando $p_0,p_1,p_2,p_3$ realimentados como entradas. O resultado final (5 bits) sai nas 4 somas dessa segunda etapa mais o $C_{out}$ do chip.
+
+	\begin{center}
+		\resizebox{0.95\textwidth}{!}{\input{circuitos/circuito_e}}
+	\end{center}
+
+	\item[f.] Um contador paralelo de 7 entradas, produzindo uma saída de 3 bits:
+
+	\textbf{R:} Usamos a propriedade do Full-Adder como compressor 3:2. Duas células comprimem $(A,B,C)$ e $(D,E,F)$; uma terceira combina as somas parciais com $G$; uma quarta combina os dois carries com o carry da terceira. O terceiro operando de cada célula é obtido via $C_{in}$ global (para $C$) ou via "injeção" ($a=b=X$, que força $C_{out}=X$) nas demais.
+
+	\begin{center}
+		\resizebox{0.95\textwidth}{!}{\input{circuitos/circuito_f}}
+	\end{center}
+	
+\end{enumerate}
+
+\end{document}

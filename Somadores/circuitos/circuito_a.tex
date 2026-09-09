@@ -1,0 +1,66 @@
+\begin{tikzpicture}[
+    fa/.style={draw, rectangle, minimum width=1.2cm, minimum height=1cm, inner sep=0pt},
+    buf/.style={draw, rectangle, minimum width=1.2cm, minimum height=1cm, inner sep=0pt, fill=gray!15},
+    >=stealth,
+    node distance=0.8cm
+]
+
+% Ordem MSB (esquerda) -> LSB (direita): FA7 ... FA0
+\node[fa]  (fa0) at (0,0) {FA0};
+\node[fa,  left=of fa0] (fa1) {FA1};
+\node[buf, left=of fa1] (fa2) {FA2};   % buffer 0,0
+\node[fa,  left=of fa2] (fa3) {FA3};
+\node[fa,  left=of fa3] (fa4) {FA4};
+\node[buf, left=of fa4] (fa5) {FA5};   % buffer 0,0
+\node[fa,  left=of fa5] (fa6) {FA6};
+\node[fa,  left=of fa6] (fa7) {FA7};
+
+% Cascata de carry (interna, do somador de 8 bits)
+\draw[->] (fa0.west) -- (fa1.east);
+\draw[->] (fa1.west) -- (fa2.east);
+\draw[->] (fa2.west) -- (fa3.east);
+\draw[->] (fa3.west) -- (fa4.east);
+\draw[->] (fa4.west) -- (fa5.east);
+\draw[->] (fa5.west) -- (fa6.east);
+\draw[->] (fa6.west) -- (fa7.east);
+
+% Cin geral do somador de 8 bits = Cin do adder 0
+\draw[->] (fa0.east) ++(1,0) node[right] {$C_{in,0}$} -- (fa0.east);
+% Cout geral do somador de 8 bits = Cout do adder 2 (real)
+\draw[->] (fa7.west) -- ++(-1,0) node[left] {$C_{out,2}$};
+
+% --- Adder 0: bits 0 e 1 (a0,b0 e a1,b1) ---
+\foreach \i/\lbl in {0/{0,0},1/{0,1}} {
+    \draw[->] ($(fa\i.north)+(-0.35,0.8)$) node[above] {$a_{\lbl}$} -- ($(fa\i.north)+(-0.35,0)$);
+    \draw[->] ($(fa\i.north)+(0.35,0.8)$) node[above] {$b_{\lbl}$} -- ($(fa\i.north)+(0.35,0)$);
+}
+\draw[->] (fa0.south) -- ++(0,-0.8) node[below] {$s_{0,0}$};
+\draw[->] (fa1.south) -- ++(0,-0.8) node[below] {$s_{0,1}$};
+
+% --- Buffer FA2: entradas 0,0 -> saída = Cout do adder 0 ---
+\draw[->] ($(fa2.north)+(-0.35,0.8)$) node[above] {$0$} -- ($(fa2.north)+(-0.35,0)$);
+\draw[->] ($(fa2.north)+(0.35,0.8)$) node[above] {$0$} -- ($(fa2.north)+(0.35,0)$);
+\draw[->] (fa2.south) -- ++(0,-0.8) node[below] {$C_{out,0}$};
+
+% --- Adder 1: bits 3 e 4 (a1,b1 do segundo somador) ---
+\foreach \i/\lbl in {3/{1,0},4/{1,1}} {
+    \draw[->] ($(fa\i.north)+(-0.35,0.8)$) node[above] {$a_{\lbl}$} -- ($(fa\i.north)+(-0.35,0)$);
+    \draw[->] ($(fa\i.north)+(0.35,0.8)$) node[above] {$b_{\lbl}$} -- ($(fa\i.north)+(0.35,0)$);
+}
+\draw[->] (fa3.south) -- ++(0,-0.8) node[below] {$s_{1,0}$};
+\draw[->] (fa4.south) -- ++(0,-0.8) node[below] {$s_{1,1}$};
+
+% --- Buffer FA5: entradas 0,0 -> saída = Cout do adder 1 ---
+\draw[->] ($(fa5.north)+(-0.35,0.8)$) node[above] {$0$} -- ($(fa5.north)+(-0.35,0)$);
+\draw[->] ($(fa5.north)+(0.35,0.8)$) node[above] {$0$} -- ($(fa5.north)+(0.35,0)$);
+\draw[->] (fa5.south) -- ++(0,-0.8) node[below] {$C_{out,1}$};
+
+% --- Adder 2: bits 6 e 7 (a2,b2 do terceiro somador) ---
+\foreach \i/\lbl in {6/{2,0},7/{2,1}} {
+    \draw[->] ($(fa\i.north)+(-0.35,0.8)$) node[above] {$a_{\lbl}$} -- ($(fa\i.north)+(-0.35,0)$);
+    \draw[->] ($(fa\i.north)+(0.35,0.8)$) node[above] {$b_{\lbl}$} -- ($(fa\i.north)+(0.35,0)$);
+}
+\draw[->] (fa6.south) -- ++(0,-0.8) node[below] {$s_{2,0}$};
+\draw[->] (fa7.south) -- ++(0,-0.8) node[below] {$s_{2,1}$};
+
+\end{tikzpicture}

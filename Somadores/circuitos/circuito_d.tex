@@ -1,0 +1,48 @@
+\begin{tikzpicture}[
+    fa/.style={draw, rectangle, minimum width=1.1cm, minimum height=1cm, fill=blue!5},
+    >=stealth, node distance=0.75cm
+]
+
+\node[fa] (p7) at (0,0) {FA};
+\node[fa, right=of p7] (p6) {FA};
+\node[fa, right=of p6] (p5) {FA};
+\node[fa, right=of p5] (p4) {FA};
+\node[fa, right=of p4] (p3) {FA};
+\node[fa, right=of p3] (p2) {FA};
+\node[fa, right=of p2] (p1) {FA};
+\node[fa, right=of p1] (p0) {FA};
+
+\draw[->] (p0.west) -- (p1.east);
+\draw[->] (p1.west) -- (p2.east);
+\draw[->] (p2.west) -- (p3.east);
+\draw[->] (p3.west) -- (p4.east);
+\draw[->] (p4.west) -- (p5.east);
+\draw[->] (p5.west) -- (p6.east);
+\draw[->] (p6.west) -- (p7.east);
+
+\draw[->] (p0.east) ++(1,0) node[right] {$0$} -- (p0.east);
+\draw[->] (p7.west) -- ++(-1,0) node[left] {$C_{out}=f_{10}$};
+
+% a = [y2,y3,y0,y1,y2,y3,0,0]  (posicoes 0..7)
+% b = [y0,y1,y2,y3,y0,y1,y2,y3]
+\newcommand{\ins}[4]{
+    \draw[->] ($(#1.north)+(-0.28,0.75)$) node[above] {\scriptsize $#2$} -- ($(#1.north)+(-0.28,0)$);
+    \draw[->] ($(#1.north)+(0.28,0.75)$)  node[above] {\scriptsize $#3$} -- ($(#1.north)+(0.28,0)$);
+    \draw[->] (#1.south) -- ++(0,-0.7) node[below] {\scriptsize $#4$};
+}
+
+\ins{p0}{y_2}{y_0}{f_2}
+\ins{p1}{y_3}{y_1}{f_3}
+\ins{p2}{y_0}{y_2}{f_4}
+\ins{p3}{y_1}{y_3}{f_5}
+\ins{p4}{y_2}{y_0}{f_6}
+\ins{p5}{y_3}{y_1}{f_7}
+\ins{p6}{0}{y_2}{f_8}
+\ins{p7}{0}{y_3}{f_9}
+
+\node[below=2cm of p4, align=center, text width=10cm] {
+    $f_0=y_0$ e $f_1=y_1$ (fio direto, n\~ao usam o somador). \\
+    $X=y\,|\,(y\ll4)$; entradas $a$ = $X$ deslocado 2 bits, $b$ = $X$.
+};
+
+\end{tikzpicture}
