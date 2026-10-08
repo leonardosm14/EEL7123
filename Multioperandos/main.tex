@@ -1,0 +1,217 @@
+\documentclass[12pt]{article}  % Define a classe do documento e tamanho da fonte
+\usepackage[a4paper, margin=2cm]{geometry}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{amsmath}
+\usepackage{hyperref}
+\usepackage{amssymb}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc,fit}
+\usepackage{subcaption}
+
+
+\begin{document}
+
+\title{Cap 8 - Adição com Multioperandos}
+\author{Leonardo Marques}         % Autor
+\date{\today}             % Data automática
+
+\maketitle                % Gera o título
+
+\begin{enumerate}
+	\item[a.] Compacte a informação da seguinte expressão, $Y=36A+44B+164C+548D+36$, numa matriz de informação, onde $A, B, C, D$ são de 4 bits. Projete um compressor para reduzir a dois vetores a matriz de informação e, finalmente, some eles com um somador completo.
+	
+	Podemos reescrever os termos como somas de potências de dois:
+
+	\begin{align}
+	    36A  &= 32A + 4A \\
+	    44B  &= 32B + 8B + 4B \\
+	    164C &= 128C + 32C + 4C \\
+	    548D &= 512D + 32D + 4D \\
+	    36   &= 32 + 4
+	\end{align}
+
+	Cada parcela $2^s V$ coloca os bits $v_0,\dots,v_3$ nas colunas $s,\dots,s+3$,
+	resultando na seguinte matriz de informação:
+
+	\begin{table}[h]
+	\centering
+	\resizebox{0.7\textwidth}{!}{%
+		\begin{tabular}{l|c|c|c|c|c|c|c|c|c|c|c}
+		\hline
+		\textbf{Parcela} & \textbf{12} & \textbf{11} & \textbf{10} & \textbf{9} & \textbf{8} & \textbf{7} & \textbf{6} & \textbf{5} & \textbf{4} & \textbf{3} & \textbf{2} \\
+		\hline
+		$32A$  &     &     &     &     & $a_3$ & $a_2$ & $a_1$ & $a_0$ &       &       &       \\
+		$4A$   &     &     &     &     &       &       &       & $a_3$ & $a_2$ & $a_1$ & $a_0$ \\
+		\hline
+		$32B$  &     &     &     &     & $b_3$ & $b_2$ & $b_1$ & $b_0$ &       &       &       \\
+		$8B$   &     &     &     &     &       &       & $b_3$ & $b_2$ & $b_1$ & $b_0$ &       \\
+		$4B$   &     &     &     &     &       &       &       & $b_3$ & $b_2$ & $b_1$ & $b_0$ \\
+		\hline
+		$128C$ &     &     & $c_3$ & $c_2$ & $c_1$ & $c_0$ &       &       &       &       &       \\
+		$32C$  &     &     &     &     & $c_3$ & $c_2$ & $c_1$ & $c_0$ &       &       &       \\
+		$4C$   &     &     &     &     &       &       &       & $c_3$ & $c_2$ & $c_1$ & $c_0$ \\
+		\hline
+		$512D$ & $d_3$ & $d_2$ & $d_1$ & $d_0$ &       &       &       &       &       &       &       \\
+		$32D$  &     &     &     &     & $d_3$ & $d_2$ & $d_1$ & $d_0$ &       &       &       \\
+		$4D$   &     &     &     &     &       &       &       & $d_3$ & $d_2$ & $d_1$ & $d_0$ \\
+		\hline
+		$36$   &     &     &     &     &       &       &       & $1$   &       &       & $1$   \\
+		\hline\hline
+		\textbf{Altura} & 1 & 1 & 2 & 2 & 5 & 5 & 5 & 10 & 5 & 5 & 5 \\
+		\hline
+		\end{tabular}%
+	}
+	\end{table}
+
+	\item[b.] Usando os seguintes compressores e somadores faça a redução da matriz de informação do apartado anterior a dois vetores. Finalmente, some-os com um somador completo:
+
+	$\{2,2,3;1,1,1,1\}$; $\{3;1,1\}$; $\{2;1,1\}$; $\{1,4,3;1,1,1,1\}$; $\{5,5;1,1,1,1\}$; $\{2,2;1,1,1\}$; $\{5;1,1,1\}$; $\{7;1,1,1\}$; $\{3,3,3;1,2,2,1\}$; $\{4,7;1,1,1,1\}$; $\{2,5;1,2,1\}$; $\{5;2,1\}$.
+	Obtenha o custo e o caminho crítico do sistema considerando $A_{FA}$ e $T_{FA}$ como a área e o atraso por \textit{Full-Adder}, e $0{,}5\times A_{FA}$ e $0{,}5\times T_{FA}$ para o \textit{Half-Adder}.
+
+	\textbf{R:} Na notação $\{h_{k-1},\dots,h_0;\,s_{m-1},\dots,s_0\}$ as alturas das colunas de entrada e de saída são dadas da mais para a menos significativa. O custo e o atraso de cada bloco são:
+
+	\begin{table}[h]
+	\centering
+	\caption{Custo e atraso dos blocos disponíveis.}
+	\resizebox{0.85\textwidth}{!}{%
+	\begin{tabular}{l|l|c|c}
+	\hline
+	\textbf{Bloco} & \textbf{Implementação} & \textbf{Custo} ($A_{FA}$) & \textbf{Atraso} ($T_{FA}$) \\
+	\hline
+	$\{3;1,1\}$          & 1 FA                              & 1   & 1   \\
+	$\{2;1,1\}$          & 1 HA                              & 0,5 & 0,5 \\
+	$\{2,2;1,1,1\}$      & HA + FA em cascata                & 1,5 & 1,5 \\
+	$\{2,2,3;1,1,1,1\}$  & 3 FA em cascata (ripple)          & 3   & 3   \\
+	$\{1,4,3;1,1,1,1\}$  & 4 FA                              & 4   & 3   \\
+	$\{5;2,1\}$          & 2 FA                              & 2   & 2   \\
+	$\{2,5;1,2,1\}$      & 3 FA                              & 3   & 2   \\
+	$\{5;1,1,1\}$        & contador (5;3): 2 FA + 1 HA       & 2,5 & 2,5 \\
+	$\{7;1,1,1\}$        & contador (7;3): 4 FA              & 4   & 3   \\
+	$\{3,3,3;1,2,2,1\}$  & 3 FA em paralelo (CSA de 3 bits)  & 3   & 1   \\
+	$\{5,5;1,1,1,1\}$    & 6 FA                              & 6   & 4   \\
+	$\{4,7;1,1,1,1\}$    & 7 FA                              & 7   & 4   \\
+	\hline
+	\end{tabular}}
+	\end{table}
+
+	A matriz do apartado a. tem alturas $\{1,1,2,2,5,5,5,10,5,5,5\}$ (colunas 12 a 2). Como as colunas 2, 3, 4, 6, 7, 8 têm 5 pontos e a coluna 5 tem 10 (duas metades de 5), usa-se o bloco $\{5,5;1,1,1,1\}$ em pares de colunas adjacentes. Cada FA do bloco elimina um ponto e não há HA desperdiçado.
+
+	\textbf{Nível 1} (quatro blocos $\{5,5;1,1,1,1\}$ em paralelo, atraso de $4T_{FA}$; os bits da coluna alta entram com peso 2):
+
+	\begin{table}[h]
+	\centering
+	\resizebox{\textwidth}{!}{%
+	\begin{tabular}{c|l|l|c}
+	\hline
+	\textbf{Bloco} & \textbf{Coluna alta (peso 2)} & \textbf{Coluna baixa (peso 1)} & \textbf{Saídas (col.)} \\
+	\hline
+	$B_1$ & col.\ 3: $a_1,b_1,b_0,c_1,d_1$ & col.\ 2: $a_0,b_0,c_0,d_0,1$ & $x_5\,x_4\,x_3\,x_2$ \\
+	$B_2$ & col.\ 5 (metade): $a_0,a_3,b_0,b_2,b_3$ & col.\ 4: $a_2,b_1,b_2,c_2,d_2$ & $y_7\,y_6\,y_5\,y_4$ \\
+	$B_3$ & col.\ 6: $a_1,b_1,b_3,c_1,d_1$ & col.\ 5 (outra metade): $c_0,c_3,d_0,d_3,1$ & $z_8\,z_7\,z_6\,z_5$ \\
+	$B_4$ & col.\ 8: $a_3,b_3,c_1,c_3,d_3$ & col.\ 7: $a_2,b_2,c_0,c_2,d_2$ & $w_{10}\,w_9\,w_8\,w_7$ \\
+	\hline
+	\end{tabular}}
+	\end{table}
+
+	Os bits $c_2,d_0$ (col.\ 9), $c_3,d_1$ (col.\ 10), $d_2$ (col.\ 11) e $d_3$ (col.\ 12) não entram em nenhum bloco. A matriz resultante tem alturas $\{1,1,3,3,2,3,2,3,2,1,1\}$ (colunas 12 a 2), num total de 22 pontos.
+
+	\textbf{Nível 2} (redução a dois vetores com $\{3;1,1\}$ e $\{2;1,1\}$, atraso de $1T_{FA}$). $s_j$ é a soma na coluna $j$ e $k_{j}$ é o \textit{carry} que chega à coluna $j$.
+
+	\begin{table}[h]
+	\centering
+	\resizebox{0.7\textwidth}{!}{%
+	\begin{tabular}{c|l|l|l}
+	\hline
+	\textbf{Col.} & \textbf{Bits após o nível 1} & \textbf{Operação} & \textbf{Bits finais} \\
+	\hline
+	12 & $d_3$           & ---                  & $d_3$ \\
+	11 & $d_2$           & ---                  & $d_2,\;k_{11}$ \\
+	10 & $c_3,d_1,w_{10}$ & FA $\to s_{10},k_{11}$ & $s_{10},\;k_{10}$ \\
+	9  & $c_2,d_0,w_9$   & FA $\to s_9,k_{10}$  & $s_9,\;k_9$ \\
+	8  & $z_8,w_8$       & HA $\to s_8,k_9$     & $s_8,\;k_8$ \\
+	7  & $y_7,z_7,w_7$   & FA $\to s_7,k_8$     & $s_7,\;k_7$ \\
+	6  & $y_6,z_6$       & HA $\to s_6,k_7$     & $s_6,\;k_6$ \\
+	5  & $x_5,y_5,z_5$   & FA $\to s_5,k_6$     & $s_5$ \\
+	4  & $x_4,y_4$       & ---                  & $x_4,\;y_4$ \\
+	3  & $x_3$           & ---                  & $x_3$ \\
+	2  & $x_2$           & ---                  & $x_2$ \\
+	\hline
+	\end{tabular}}
+	\end{table}
+
+	Restam 18 pontos, e as alturas finais são $\{1,2,2,2,2,2,2,1,2,1,1\}$.
+
+	\textbf{Somador final.} As colunas 2 e 3 têm um só bit e passam direto para a saída. As colunas 4 a 12 são somadas por um CPA de 9 bits, e o \textit{carry-out} gera o bit 13:
+	\[
+	Y_{1}=Y_{0}=0,\qquad Y_{2}=x_2,\qquad Y_{3}=x_3,\qquad Y_{13}\ldots Y_{4}=\mathrm{CPA}_{9}(\text{col.\ }4\ldots12).
+	\]
+
+	\textbf{Custo e caminho crítico:}
+	\begin{align}
+	A_{comp} &= 4\cdot 6 A_{FA} + 4A_{FA} + 2\cdot 0{,}5A_{FA} = 28A_{FA}+2\,\mathrm{HA} = 29A_{FA},\\
+	T_{comp} &= 4T_{FA} + 1T_{FA} = 5T_{FA},\\
+	A_{sist} &= 29A_{FA} + A_{CPA}(9), \qquad T_{sist} = 5T_{FA} + T_{CPA}(9).
+	\end{align}
+	Se o CPA for \textit{ripple-carry}, então $A_{sist}\le 38A_{FA}$ e $T_{sist}\le 14T_{FA}$.
+
+	\item[c.] Obtenha a matriz de informação de entrada para $|Y|_{85}=|36A+44B+164C+548D+36|_{85}$ usando RNS com um máximo de 11 vetores de entrada no compressor modular.
+
+	\textbf{R:} Como $\gcd(4,85)=1$, tem-se $Y=4Z$ com $Z=9A+11B+41C+137D+9$, e
+	$|Y|_{85}=\big|\,4\cdot|Z|_{85}\big|_{85}$. Além disso, $137\equiv 52 \pmod{85}$, e as potências de 2 acima de $2^6$ valem
+	\[
+	2^7\equiv 43=2^5+2^3+2^1+2^0,\qquad 2^8\equiv 1,\qquad 2^9\equiv 2,\ \ldots \pmod{85}.
+	\]
+	Os coeficientes são decompostos em 11 vetores:
+	$9A=8A+A$; $11B=8B+2B+B$; $41C=32C+8C+C$; $52D=32D+16D+4D$; a constante é $9=1+4+4$.
+	Os bits que caem nas colunas 7 e 8 são reposicionados com os pesos acima: cada bit da coluna 7 é replicado nas colunas $5,3,1,0$ e cada bit da coluna 8 vai para a coluna 0.
+
+	\begin{table}[h]
+	\centering
+	\resizebox{0.7\textwidth}{!}{%
+	\begin{tabular}{c|l|l|c}
+	\hline
+	\textbf{Col.} & \textbf{Bits diretos} & \textbf{Bits reposicionados / constante} & \textbf{Altura} \\
+	\hline
+	6 & $a_3,b_3,c_3,c_1,d_2,d_1$ & --- & 6 \\
+	5 & $a_2,b_2,c_2,c_0,d_3,d_1,d_0$ & $c_2,d_3,d_2$ (da col.\ 7) & 10 \\
+	4 & $a_1,b_3,b_1,c_1,d_2,d_0$ & --- & 6 \\
+	3 & $a_3,a_0,b_3,b_2,b_0,c_3,c_0,d_1$ & $c_2,d_3,d_2$ (da col.\ 7) & \textbf{11} \\
+	2 & $a_2,b_2,b_1,c_2,d_0$ & $1,1$ (constante) & 7 \\
+	1 & $a_1,b_1,b_0,c_1$ & $c_2,d_3,d_2$ (da col.\ 7) & 7 \\
+	0 & $a_0,b_0,c_0$ & $c_2,d_3,d_2$ (col.\ 7); $c_3,d_3$ (col.\ 8); $1$ (constante) & 9 \\
+	\hline
+	\end{tabular}}
+	\end{table}
+
+	A altura máxima é 11 (coluna 3), então a matriz cabe nos 11 vetores permitidos. O compressor produz $P\equiv Z \pmod{85}$, e depois $|Y|_{85}=|4P|_{85}$.
+	Sem fatorar o 4, a coluna 5 ficaria com 15 pontos.
+
+	\item[d.] Refaça o apartado c) usando o pseudo-módulo 85 com um máximo de 9 vetores de entrada no compressor modular.
+
+	\textbf{R:} Como $255=2^8-1=3\cdot 85$, tem-se $\big|\,|X|_{255}\big|_{85}=|X|_{85}$ e $2^8\equiv 1 \pmod{255}$. Portanto os bits das colunas $\ge 8$ voltam à coluna $k-8$ (rotação circular, \textit{end-around}), sem replicação de pontos. Usam-se pseudorresíduos de 8 bits (8 colunas) e a matriz é montada direto para $Y$, com $548D=512D+32D+4D$ e $512\equiv 2$. Os bits marcados com $^{*}$ foram reposicionados por essa regra.
+
+	\begin{table}[htbp]
+	\centering
+	\resizebox{0.7\textwidth}{!}{%
+	\begin{tabular}{c|l|c|c}
+	\hline
+	\textbf{Col.} & \textbf{Bits} & \textbf{Constante} & \textbf{Altura} \\
+	\hline
+	7 & $a_2,b_2,c_0,c_2,d_2$ & --- & 5 \\
+	6 & $a_1,b_1,b_3,c_1,d_1$ & --- & 5 \\
+	5 & $a_0,a_3,b_0,b_2,b_3,c_0,c_3,d_0,d_3$ & --- & \textbf{9} \\
+	4 & $a_2,b_2,b_1,c_2,d_2,d_3^{*}$ & $1,1$ & 8 \\
+	3 & $a_1,b_1,b_0,c_1,d_1,d_2^{*}$ & --- & 6 \\
+	2 & $a_0,b_0,c_0,d_0,c_3^{*},d_1^{*}$ & $1$ & 7 \\
+	1 & $c_2^{*},d_0^{*}$ & --- & 2 \\
+	0 & $a_3^{*},b_3^{*},c_1^{*},c_3^{*},d_3^{*}$ & --- & 5 \\
+	\hline
+	\end{tabular}}
+	\end{table}
+
+	A constante $36=32+4$ é escrita como $16+16+4$, ou seja, dois 1's na coluna 4 e um na coluna 2. Assim a coluna 5 não passa de 9 pontos, e a altura máxima é 9. O resultado é um pseudorresíduo $P\in[0,255]$ com $P\equiv Y \pmod{85}$. Ele é obtido com um somador \textit{end-around carry} de 8 bits e reduzido a $|Y|_{85}=P-85k$, $k\in\{0,1,2,3\}$, como na Fig.\ 8.21.
+\end{enumerate}
+
+\end{document}
