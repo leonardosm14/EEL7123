@@ -1,0 +1,159 @@
+\documentclass[12pt]{article}
+\usepackage[a4paper, margin=2cm]{geometry}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{amsmath}
+\usepackage{hyperref}
+\usepackage{amssymb}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc,fit}
+\usepackage{subcaption}
+
+\begin{document}
+
+\title{Cap 9 - Multiplicadores}
+\author{Leonardo Marques}
+\date{\today}
+
+\maketitle
+
+\begin{enumerate}
+	\item Faça as seguintes multiplicações por constante a nível de transferência de registradores (RTL design):
+
+	\begin{itemize}
+		\item[a.] $135 \times A$
+
+		\textbf{R:} Temos que $135_{10} = 10000111_{2}$. Como primeira operação, fazemos o load de $R_1 \leftarrow A$ e, depois, quando temos bit zero, fazemos apenas um shift para a esquerda ($<<$) e, quando temos bit um, fazemos shift + soma com $R_1$:
+
+		\begin{center}
+		\[
+			\begin{aligned}
+				&R_1 \leftarrow A \\
+				&R_2 \leftarrow R_1 << 1 \\
+				&R_4 \leftarrow R_2 << 1 \\
+				&R_8 \leftarrow R_4 << 1 \\
+				&R_{16} \leftarrow R_8 << 1 \\
+				&R_{32} \leftarrow R_{16} << 1 \\
+				&R_{33} \leftarrow R_{32} + R_1 \\
+				&R_{66} \leftarrow R_{33} << 1 \\
+				&R_{67} \leftarrow R_{66} + R_1 \\
+				&R_{134} \leftarrow R_{67} << 1 \\
+				&R_{135} \leftarrow R_{134} + R_1
+			\end{aligned}
+		\]
+		\end{center}
+
+		\newpage
+		\item[b.] $561 \times A$
+
+		\textbf{R:} Temos que $561_{10} = 1000110001_{2}$.
+
+		\begin{center}
+		\[
+			\begin{aligned}
+				&R_1 \leftarrow A \\
+				&R_2 \leftarrow R_1 << 1 \\
+				&R_4 \leftarrow R_2 << 1 \\
+				&R_8 \leftarrow R_4 << 1 \\
+				&R_{16} \leftarrow R_8 << 1 \\
+				&R_{17} \leftarrow R_{16} + R_1 \\
+				&R_{34} \leftarrow R_{17} << 1 \\
+				&R_{35} \leftarrow R_{34} + R_1 \\
+				&R_{70} \leftarrow R_{35} << 1 \\
+				&R_{140} \leftarrow R_{70} << 1 \\
+				&R_{280} \leftarrow R_{140} << 1 \\
+				&R_{560} \leftarrow R_{280} << 1 \\
+				&R_{561} \leftarrow R_{560} + R_1
+			\end{aligned}
+		\]
+		\end{center}
+
+		\item[c.] $8.75 \times A$
+
+		\textbf{R:} Temos que $8.75_{10} = 1000.11_{2}$. Nesse caso, após a vírgula devemos fazer um shift para a direita.
+
+		\begin{center}
+		\[
+			\begin{aligned}
+				R_1 &\leftarrow A \\
+				R_8 &\leftarrow R_1 << 3 \\
+				R_{1/2} &\leftarrow R_1 >> 1 \\
+				R_{1/4} &\leftarrow R_1 >> 2 \\
+				R_{8.75} &\leftarrow R_8 + R_{1/2} + R_{1/4}
+			\end{aligned}
+		\]
+		\end{center}
+
+	\end{itemize}
+
+	\item Introduza na ferramenta dada no moodle o conjunto das três variáveis dadas no apartado anterior $\{135, 561, 8.75\}$ e use Fractional bits: 2, Algorithm: Hcub e Depth Limit: Unlimited. Explique o que está acontecendo na saída da ferramenta. Considerando agora o uso de Algorithm: RAG-n, como evitaria o uso de subtrações?
+
+	\textbf{R:} Com 2 bits fracionários, a constante $8.75$ é multiplicada por $2^2$, resultando em $8.75 \times 4 = 35$. Assim, a ferramenta otimiza o conjunto inteiro $\{135, 561, 35\}$. As saídas são $Y_1 = 540x$, $Y_2 = 2244x$ e $Y_3 = 35x$, onde $540 = 135 \times 4$ e $2244 = 561 \times 4$ correspondem à escala $2^2$ dos bits fracionários, e $Y_3 = 35x$ já é $8.75 \times 4$.
+
+	No caso do \textbf{Hcub} (a), o algoritmo cria um valor intermediário (fundamental) que é reaproveitado pelas três constantes: $17x = x + (x << 4)$. A partir dele:
+	\begin{center}
+	\[
+		\begin{aligned}
+			35x  &= (17x << 1) + x = 34x + x \rightarrow Y_3 \\
+			561x &= (17x << 5) + 17x = 544x + 17x, \quad Y_2 = 561x << 2 = 2244x \\
+			135x &= (17x << 3) - x = 136x - x, \quad Y_1 = 135x << 2 = 540x
+		\end{aligned}
+	\]
+	\end{center}
+	São necessárias apenas 4 operações aritméticas (somadores/subtratores), pois os shifts não têm custo em hardware (são apenas fios). O ganho vem de compartilhar o $17x$ entre as três saídas.
+
+	\begin{figure}[htbp]
+	    \centering
+
+	    \begin{subfigure}{0.3\textwidth}
+	        \centering
+	        \caption{Hcub}
+	        \includegraphics[width=\textwidth]{circuitos/hcub.png}
+	    \end{subfigure}
+	    \hspace{4em}
+	    \begin{subfigure}{0.3\textwidth}
+	        \centering
+	        \vspace{2.4em}
+	        \caption{RAG-n}
+	        \includegraphics[width=\textwidth]{circuitos/ragn.png}
+	    \end{subfigure}
+
+	\end{figure}
+
+	No caso do \textbf{RAG-n} (b), o algoritmo utiliza $3x$, $5x$ e $35x$ como fundamentais, com 5 operações aritméticas (uma a mais que o Hcub), sendo duas delas subtrações:
+	\begin{center}
+	\[
+		\begin{aligned}
+			3x   &= 4x - x \\
+			5x   &= x + 4x \\
+			35x  &= 3x + 32x \rightarrow Y_3 \\
+			561x &= (35x << 4) + x = 560x + x, \quad Y_2 = 561x << 2 = 2244x \\
+			135x &= 140x - 5x, \quad 140x = 35x << 2, \quad Y_1 = 135x << 2 = 540x
+		\end{aligned}
+	\]
+	\end{center}
+
+	\textbf{Como evitar as subtrações:} basta substituir cada subtração por uma soma equivalente, usando apenas shifts e valores que já existem no circuito:
+	\begin{itemize}
+		\item $3x = 4x - x \;\Rightarrow\; 3x = x + (x << 1)$
+		\item $135x = 140x - 5x \;\Rightarrow\; 135x = 7x + (x << 7)$, com $7x = 3x + (x << 2)$
+	\end{itemize}
+
+	Com isso, o circuito passa a ter 5 somadores e nenhum subtrator:
+	\begin{center}
+	\[
+		\begin{aligned}
+			3x   &= x + (x << 1) \\
+			35x  &= 3x + (x << 5) \\
+			561x &= (35x << 4) + x \\
+			7x   &= 3x + (x << 2) \\
+			135x &= 7x + (x << 7)
+		\end{aligned}
+	\]
+	\end{center}
+	As saídas continuam sendo $Y_3 = 35x$, $Y_2 = 561x << 2$ e $Y_1 = 135x << 2$. O custo se mantém em 5 operações, e o benefício é que um somador é mais simples que um somador/subtrator, que precisa do complemento de 2 em um dos operandos. O trade-off é que $135x$ passa a depender de um fundamental a mais ($7x$), o que pode aumentar a profundidade lógica (caminho crítico).
+
+\end{enumerate}
+
+\end{document}
