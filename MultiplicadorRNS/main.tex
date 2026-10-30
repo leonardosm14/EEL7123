@@ -1,0 +1,79 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{geometry}
+\geometry{margin=2.5cm}
+
+\title{Multiplicadores com RNS - Cap 10}
+\author{Leonardo Marques}
+\date{\today}
+
+\newcommand{\mm}[2]{\left|#1\right|_{#2}}
+\newcommand{\TFA}{T_{\mathrm{FA}}}
+\newcommand{\AFA}{A_{\mathrm{FA}}}
+
+\begin{document}
+\maketitle
+
+\section*{Questão 1}
+
+\textbf{Enunciado.} Considere o multiplicador de uma entrada variável, $A$, e uma constante, $C$, em RNS para o módulo $\mm{C\times A}{31}$. Considerando que $\mm{3\times A}{31}$ e $\mm{5\times A}{31}$ estão previamente computadas, qual será o atraso e o custo do sistema para qualquer valor da constante?
+
+\subsection*{Ideia central}
+
+Como $31 = 2^5-1$, temos $2^5 \equiv 1 \pmod{31}$. Duas operações são então ``gratuitas'' (apenas fiação):
+
+\begin{itemize}
+  \item \textbf{Multiplicação por $2^i$}: equivale a uma \emph{rotação circular} de $i$ posições nos 5 bits de $A$.
+  \item \textbf{Negação}: $\mm{-A}{31} = 31 - A$, que equivale ao complemento de 1 (inversão dos 5 bits).
+\end{itemize}
+
+Logo, a partir de $A$, $3A$ e $5A$ obtêm-se, sem nenhum somador, os múltiplos
+\[
+  \mm{\pm 1\cdot 2^i A}{31},\qquad
+  \mm{\pm 3\cdot 2^i A}{31},\qquad
+  \mm{\pm 5\cdot 2^i A}{31}.
+\]
+
+\subsection*{Passo 1: constantes alcançáveis}
+
+Valores de $\mm{k\cdot 2^i}{31}$, com $k\in\{1,3,5\}$, e seus negativos $31-x$:
+
+\begin{table}[h!]
+\centering
+\begin{tabular}{c|ccccc|c}
+\toprule
+$k$ & $i=0$ & $i=1$ & $i=2$ & $i=3$ & $i=4$ & Negativos ($31-x$)\\
+\midrule
+1 & 1 & 2  & 4  & 8  & 16 & 30, 29, 27, 23, 15\\
+3 & 3 & 6  & 12 & 24 & 17 & 28, 25, 19, 7, 14\\
+5 & 5 & 10 & 20 & 9  & 18 & 26, 21, 11, 22, 13\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Observações: $3\cdot 16 = 48 \equiv 17$; $5\cdot 8 = 40 \equiv 9$; $5\cdot 16 = 80 \equiv 18 \pmod{31}$.
+
+\emph{Nota:} a dica do enunciado lista $i=0,2,3,4$; o caso $i=1$ também é uma rotação válida e foi incluído aqui.
+
+\subsection*{Passo 2: união dos conjuntos}
+
+São 6 grupos de 5 valores, totalizando 30 valores distintos:
+\[
+\{1,2,3,\dots,30\} = \{1,\dots,30\}.
+\]
+Todos os resíduos não nulos módulo 31 são cobertos, sem repetição. Exemplos: $7 = -(3\cdot 8) = -24$, $\;11 = -(5\cdot 4) = -20$, $\;13 = -(5\cdot 16) = -18$, $\;23 = -8$.
+
+\subsection*{Resultado}
+
+Para \textbf{qualquer constante} $C \not\equiv 0 \pmod{31}$ (o caso $C\equiv 0$ resulta trivialmente em saída $0$):
+
+\begin{itemize}
+  \item \textbf{Atraso:} $\approx 0\cdot\TFA$. Há apenas rotação (fios) e, nos casos negativos, inversores, desprezíveis. Não há somador, portanto não há caminho crítico.
+  \item \textbf{Custo:} $\approx 0\cdot\AFA$. Não há somadores, CSAs nem MUX, pois $C$ é constante em tempo de projeto e a conexão é fixa. O único custo está na pré-computação de $\mm{3A}{31}$ e $\mm{5A}{31}$, que o enunciado considera já disponível.
+\end{itemize}
+
+\end{document}
