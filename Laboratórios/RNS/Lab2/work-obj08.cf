@@ -1,0 +1,19 @@
+v 4
+file / "/tmp/tb_traditionalSystem_RNStoBin.vhd" "4548c09acc38391e4b2ee6a3071c04114c212490" "20260922011455.139":
+  entity tb_traditionalsystem_rnstobin at 1( 0) + 0 on 31;
+  architecture sim of tb_traditionalsystem_rnstobin at 8( 123) + 0 on 32;
+file . "traditionalSystem_RNStoBin.vhd" "7efd305eb98e71e8af72d698ccff27465b1c9547" "20260922011455.129":
+  entity traditionalsystem_rnstobin at 9( 329) + 0 on 29;
+  architecture structural of traditionalsystem_rnstobin at 19( 652) + 0 on 30;
+file . "CPA_mod255.vhd" "a47f0a59796db309fc86f26c302f48d811b32269" "20260922011455.126":
+  entity cpa_mod255 at 7( 296) + 2 on 27;
+  architecture structural of cpa_mod255 at 19( 585) + 2 on 28;
+file . "CSA_EAC.vhd" "796e40a69bb0a0ec1f2d4a64d6c4fd778adb4764" "20260922011455.124":
+  entity csa_eac at 1( 0) + 0 on 25;
+  architecture structural of csa_eac at 13( 334) + 0 on 26;
+file . "Mux2_1.vhd" "ce17fab4970e28cfdc286904ddb2102fb03e6cda" "20260922011455.123":
+  entity mux2_1 at 1( 0) + 1 on 23;
+  architecture mux of mux2_1 at 12( 295) + 1 on 24;
+file . "fulladder.vhd" "628349c358c9168e05854963c6ba155de02cea75" "20260922011455.121":
+  entity fulladder at 1( 0) + 0 on 21;
+  architecture structural of fulladder at 14( 246) + 0 on 22;

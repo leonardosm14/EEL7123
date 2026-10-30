@@ -1,0 +1,77 @@
+\documentclass[12pt]{article}  % Define a classe do documento e tamanho da fonte
+\usepackage[a4paper, margin=2cm]{geometry}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{amsmath}
+\usepackage{hyperref}
+\usepackage{amssymb}
+\usepackage{tikz}
+\usepackage{array}
+\usetikzlibrary{positioning,arrows.meta,calc,fit}
+\usepackage{subcaption}
+
+
+\begin{document}
+
+\title{Laboratório 1 - Capítulo 5}
+\author{Leonardo Marques}         % Autor
+\date{\today}             % Data automática
+
+\maketitle                % Gera o título
+
+\textbf{O objetivo deste laboratório consiste na implementação de uma unidade aritmética baseada no problema resolvido pelo aluno no capitulo 5. A unidade faz a operação $R = 85 \times A$ quando sinal de controle $c = 0$, e $R = 49 \times A + 1164$ quando $c = 1$ sendo a entrada $A$ de 4 bits sem sinal e $R$ saída de 11 bits sem sinal. Foi dado um arquivo \texttt{mult\_const.vhd} que monta o sistema de forma direta, o aluno deve fazer um desenho e a implementação em VHDL otimizados. Use de apenas um somador de 8 bits e o mínimo de lógica adicional.} Para as entradas ao circuito podem ser usados os Switches \texttt{SW(3 downto 0)} e para as saídas os LEDs vermelhos \texttt{LEDR(10 downto 0)}.
+
+\begin{enumerate}
+	\item[1.] Diagrama de blocos numa folha mostrando a o circuito simplificado. 
+	
+	\textbf{Resolução:} Considerando as condições para os valores de $c$ e que $1164_{10} = 10010001100_2$, se expandirmos as expressões teremos:
+
+	\begin{align}
+	    c=0 &\Rightarrow R = 85A = 64A + 16A + 4A + A \\
+	    c=1 &\Rightarrow R = 49A + 1164 = 32A + 16A + A + 1164
+	\end{align}
+
+	Logo, se criarmos a tabela de pesos considerando os valores comuns ($16A$ e $4A$) e considerando que $a_x + 1 = a_x\bar{a_x}$, teremos:
+
+	\begin{table}[htbp]
+	  \centering
+	  \begin{tabular}{|*{11}{w{c}{1cm}|} c |}
+	    \hline
+	    $2^{10}$ & $2^9$ & $2^8$ & $2^7$ & $2^6$ & $2^5$ & $2^4$ & $2^3$ & $2^2$ & $2^1$ & $2^0$ & --- \\ \hline
+	    
+	    \textcolor{gray}{0} & \textcolor{gray}{0} & $a_2$ & $a_3$ & $a_2$ & $a_1$ & $a_0$ & $a_3$ & $a_2$ & $a_1$ & $a_0$ & comum \\ 
+	    \hline
+
+	    \textcolor{gray}{0} & $a_3$ & 0 & $a_1$ & $a_0$ & $a_3$ & 0 & $a_1$ & $a_0$ & \textcolor{gray}{0} & \textcolor{gray}{0} & $c=0$ \\ 
+	    \hline
+
+	    \textcolor{gray}{1} & \textcolor{gray}{0} & $a_3$ & $\bar{a_2}$ & $a_1$ & $a_0$ & \textcolor{gray}{0} & \textcolor{gray}{1} & \textcolor{gray}{1} & \textcolor{gray}{0} & \textcolor{gray}{0} & $c=1$ \\ \hline
+	  \end{tabular}
+	\end{table}
+
+	Portanto, no circuito lógico, vamos precisar de duas portas OR, duas portas AND e três multiplexadores 2:1.
+
+	\begin{center}
+		\includegraphics[width=\linewidth]{
+			circuito.png
+		}
+	\end{center}
+
+	\newpage
+	\item[2.] Implementação em VHDLs do circuito otimizado 
+
+	Full-adder: $\texttt{../Hardware/full\_adder.vhd}$
+
+	Mutiplexador 2:1: $\texttt{../Hardware/mux21.vhd}$
+
+	Multiplicador: $\texttt{../Hardware/mult\_const\_opt.vhd}$
+
+	Versão com Switches e Leds: $\texttt{../Hardware/DE.vhd}$
+	\item[3.] Prototipação na placa DE2
+
+	\item[4.] Compare os resultados de síntese do circuito implementado de forma direta e o otimizado, recursos usados e atraso máximo nas placas DE1 e DE2.
+
+\end{enumerate}
+
+\end{document}
