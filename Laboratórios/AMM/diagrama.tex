@@ -1,0 +1,73 @@
+\documentclass[10pt]{article}
+\usepackage[a4paper,landscape,margin=1cm]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+\pagestyle{empty}
+
+\newcommand{\fa}[4]{\node[draw,thick,minimum width=1.4cm,minimum height=1.1cm,fill=blue!8] (#1) at (#2,#3) {\textbf{#4}};}
+% \so{from}{to}{idx}: soma (continua) / \co: carry (tracejada)
+\newcommand{\so}[3]{\draw[-{Latex},thick] ([yshift=2.5mm]#1.east) to[out=0,in=180] ([yshift=#3 mm]#2.west);}
+\newcommand{\co}[3]{\draw[-{Latex},thick,red!70!black,dashed] ([yshift=-2.5mm]#1.east) to[out=0,in=180] ([yshift=#3 mm]#2.west);}
+\newcommand{\inp}[3]{\node[anchor=east,font=\scriptsize] at (#2-1.3,#3) {#1}; \draw[-{Latex}] (#2-1.25,#3) -- (#2-0.7,#3);}
+\newcommand{\out}[3]{\draw[-{Latex},thick] ([yshift=2.5mm]#1.east) -- (23,#2) node[right,font=\small] {#3};}
+
+\begin{document}
+\begin{center}
+{\large\bfseries AMM: $R = A\times B + C\times D + 2(E+F) + G$ \quad (diagrama de blocos)}\\[1mm]
+{\small Entradas: SW(2:0)=A, SW(4:3)=B, SW(7:5)=C, SW(9:8)=D, SW(12:10)=E, SW(14:13)=F, SW(15)=G \quad
+Sa\'idas: LEDR(5:0)=R}\\[1mm]
+{\small $xy_{ij}$ = AND dos bits $x_i y_j$ (produtos parciais). Linha cheia: soma; tracejada vermelha: carry.}
+
+\vspace{3mm}
+\begin{tikzpicture}[x=1cm,y=1cm,scale=0.78,transform shape]
+  % Nivel 1 (x=5)
+  \fa{FA0}{5}{0}{FA0}
+  \fa{FA1a}{5}{-2.2}{FA1a}
+  \fa{FA1b}{5}{-4}{FA1b}
+  \fa{FA2a}{5}{-6.3}{FA2a}
+  \fa{FA2b}{5}{-8.1}{FA2b}
+  \fa{FA3a}{5}{-11}{FA3a}
+  % Nivel 2..6
+  \fa{FA1c}{9}{-3}{FA1c}
+  \fa{FA2c}{12}{-6.5}{FA2c}
+  \fa{FA2d}{15}{-5}{FA2d}
+  \fa{FA3b}{15}{-9.5}{FA3b}
+  \fa{FA3c}{18}{-8}{FA3c}
+  \fa{FA4}{21}{-11.5}{FA4}
+
+  % Entradas dos FAs do nivel 1
+  \inp{$ab_{00},\,cd_{00},\,G$}{5}{0}
+  \inp{$ab_{10},\,ab_{01},\,cd_{10}$}{5}{-2.2}
+  \inp{$cd_{01},\,E_0,\,F_0$}{5}{-4}
+  \inp{$ab_{20},\,ab_{11},\,cd_{20}$}{5}{-6.3}
+  \inp{$cd_{11},\,E_1,\,F_1$}{5}{-8.1}
+  \inp{$ab_{21},\,cd_{21},\,E_2$}{5}{-11}
+
+  % Conexoes
+  \so{FA1a}{FA1c}{3}   \so{FA1b}{FA1c}{0}   \co{FA0}{FA1c}{-3}
+  \co{FA1a}{FA2c}{3}   \co{FA1b}{FA2c}{0}   \co{FA1c}{FA2c}{-3}
+  \so{FA2a}{FA2d}{3}   \so{FA2b}{FA2d}{0}   \so{FA2c}{FA2d}{-3}
+  \co{FA2a}{FA3b}{3}   \co{FA2b}{FA3b}{0}   \co{FA2c}{FA3b}{-3}
+  \so{FA3a}{FA3c}{3}   \so{FA3b}{FA3c}{0}   \co{FA2d}{FA3c}{-3}
+  \co{FA3a}{FA4}{3}    \co{FA3b}{FA4}{0}    \co{FA3c}{FA4}{-3}
+
+  % Saidas
+  \out{FA0}{0.25}{$R_0$ = LEDR(0)}
+  \out{FA1c}{-2.75}{$R_1$ = LEDR(1)}
+  \out{FA2d}{-4.75}{$R_2$ = LEDR(2)}
+  \out{FA3c}{-7.75}{$R_3$ = LEDR(3)}
+  \out{FA4}{-11.25}{$R_4$ = LEDR(4)}
+  \draw[-{Latex},thick,red!70!black,dashed] ([yshift=-2.5mm]FA4.east) -- (23,-11.75) node[right,font=\small] {$R_5$ = LEDR(5)};
+
+  % Pesos
+  \node[font=\scriptsize,gray] at (5,1.2) {n\'ivel 1};
+  \node[font=\scriptsize,gray] at (9,1.2) {n\'ivel 2};
+  \node[font=\scriptsize,gray] at (12,1.2) {n\'ivel 3};
+  \node[font=\scriptsize,gray] at (15,1.2) {n\'ivel 4};
+  \node[font=\scriptsize,gray] at (18,1.2) {n\'ivel 5};
+  \node[font=\scriptsize,gray] at (21,1.2) {n\'ivel 6};
+\end{tikzpicture}
+\end{center}
+\end{document}

@@ -1,0 +1,124 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{geometry}
+\geometry{margin=2.5cm}
+
+\title{AMM - Cap 11}
+\author{Leonardo Marques}
+\date{\today}
+
+\newcommand{\mm}[2]{\left|#1\right|_{#2}}
+\newcommand{\TFA}{T_{\mathrm{FA}}}
+\newcommand{\AFA}{A_{\mathrm{FA}}}
+
+\begin{document}
+\maketitle
+
+\textbf{Projete o circuito AMM da seguinte expressão, tal que $A$, $C$ e $E$ têm 3 bits, $B$, $D$ e $F$ têm 2 bits e $G$ tem 1 bit:}
+\[
+  A \times B + C \times D + 2(E+F)+G
+\]
+
+\section*{1. Faixa dinâmica}
+
+Primeiro calculamos a faixa dinâmica (DR) para o vetor de saída:
+\begin{equation}
+  DR_{max} = 7\cdot 3 + 7\cdot 3 + 2(7+3) + 1 = 21+21+20+1 = 63 = 2^6-1
+  \;\rightarrow\; 6\ \text{bits}.
+\end{equation}
+
+\section*{2. Diagrama de pontos}
+
+Os produtos parciais $a_ib_j$ e $c_id_j$ têm peso $2^{i+j}$. Os termos $2E$ e $2F$
+deslocam $e_i$ e $f_i$ para o peso $2^{i+1}$.
+
+\begin{center}
+\begin{tabular}{clc}
+\toprule
+Coluna & Pontos & Qtd. \\
+\midrule
+$2^0$ & $a_0b_0,\ c_0d_0,\ g$ & 3 \\
+$2^1$ & $a_1b_0,\ a_0b_1,\ c_1d_0,\ c_0d_1,\ e_0,\ f_0$ & 6 \\
+$2^2$ & $a_2b_0,\ a_1b_1,\ c_2d_0,\ c_1d_1,\ e_1,\ f_1$ & 6 \\
+$2^3$ & $a_2b_1,\ c_2d_1,\ e_2$ & 3 \\
+$2^4,\,2^5$ & --- & 0 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+As alturas $[2^5\ldots2^0]$ são $[0,0,3,6,6,3]$, com 18 pontos no total.
+
+\section*{3. Redução com FAs}
+
+Cada FA recebe 3 pontos de uma coluna e gera uma soma ($s_i$) na mesma coluna
+e um carry ($t_i$) na coluna seguinte.
+
+\paragraph{Estágio 1 (6 FAs em paralelo).}
+\begin{itemize}
+  \item FA1 ($2^0$): $a_0b_0,\ c_0d_0,\ g$
+  \item FA2 ($2^1$): $a_1b_0,\ a_0b_1,\ e_0$
+  \item FA3 ($2^1$): $c_1d_0,\ c_0d_1,\ f_0$
+  \item FA4 ($2^2$): $a_2b_0,\ a_1b_1,\ e_1$
+  \item FA5 ($2^2$): $c_2d_0,\ c_1d_1,\ f_1$
+  \item FA6 ($2^3$): $a_2b_1,\ c_2d_1,\ e_2$
+\end{itemize}
+Alturas $[2^5\ldots2^0]$: $[0,1,3,4,3,1]$.
+
+\paragraph{Estágio 2 (3 FAs).}
+\begin{itemize}
+  \item FA7 ($2^1$): $s_2,\ s_3,\ t_1$
+  \item FA8 ($2^2$): $s_4,\ s_5,\ t_2$ (sobra $t_3$)
+  \item FA9 ($2^3$): $s_6,\ t_4,\ t_5$ (sobra $t_6$ em $2^4$)
+\end{itemize}
+Alturas: $[0,2,2,3,1,1]$.
+
+\paragraph{Estágio 3 (1 FA).}
+\begin{itemize}
+  \item FA10 ($2^2$): $t_3,\ s_8,\ t_7$, que gera $s_{10}$ em $2^2$ e $t_{10}$ em $2^3$.
+\end{itemize}
+Alturas: $[0,2,3,1,1,1]$. As colunas $2^0$, $2^1$ e $2^2$ ficam com um único bit
+($s_1$, $s_7$, $s_{10}$).
+
+\paragraph{CPA de 3 bits (colunas $2^3$ a $2^5$).}
+A coluna $2^3$ tem 3 pontos, e o terceiro entra como carry-in do somador.
+\begin{itemize}
+  \item FA11 ($2^3$): $s_9,\ t_8,\ t_{10}$ $\rightarrow$ $R_3$ e carry
+  \item FA12 ($2^4$): $t_6,\ t_9$, carry do FA11 $\rightarrow$ $R_4$ e $R_5$ (carry de saída)
+\end{itemize}
+
+Saída: $R = R_5R_4R_3R_2R_1R_0 = (c_{12},\, r_{12},\, r_{11},\, s_{10},\, s_7,\, s_1)$,
+ou seja, 6 bits, como previsto pela DR.
+
+\begin{center}
+\begin{tabular}{lcccccc}
+\toprule
+ & $2^5$ & $2^4$ & $2^3$ & $2^2$ & $2^1$ & $2^0$ \\
+\midrule
+Inicial               & 0 & 0 & 3 & 6 & 6 & 3 \\
+Est.\ 1 (6 FAs)       & 0 & 1 & 3 & 4 & 3 & 1 \\
+Est.\ 2 (3 FAs)       & 0 & 2 & 2 & 3 & 1 & 1 \\
+Est.\ 3 (1 FA)        & 0 & 2 & 3 & 1 & 1 & 1 \\
+CPA 3 bits (2 FAs)    & 1 & 1 & 1 & 1 & 1 & 1 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section*{4. Custos}
+
+\textbf{Atraso:} o caminho crítico é FA2 $\rightarrow$ FA8 $\rightarrow$ FA10
+$\rightarrow$ FA11 $\rightarrow$ FA12, logo
+\[
+  T = 3\,\TFA + 2\,\TFA = 5\,\TFA .
+\]
+
+\textbf{Área:}
+\[
+  A = (6+3+1+2)\,\AFA = 12\,\AFA \;+\; 12 \text{ portas AND}.
+\]
+Conferência: $18$ pontos $-$ $12$ FAs $= 6$ bits de saída.
+
+\end{document}
