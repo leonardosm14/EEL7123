@@ -1,0 +1,24 @@
+# Projeto Quartus: MAC em árvore (Cyclone IV GX EP4CGX150DF31C7)
+# Os fontes ficam em ../../src e o clock em ../../fpga/mac.sdc
+
+set_global_assignment -name FAMILY "Cyclone IV GX"
+set_global_assignment -name DEVICE EP4CGX150DF31C7
+set_global_assignment -name TOP_LEVEL_ENTITY mac_arvore_fpga
+set_global_assignment -name PROJECT_OUTPUT_DIRECTORY output_files
+set_global_assignment -name MIN_CORE_JUNCTION_TEMP 0
+set_global_assignment -name MAX_CORE_JUNCTION_TEMP 85
+set_global_assignment -name NOMINAL_CORE_SUPPLY_VOLTAGE 1.2V
+set_global_assignment -name ERROR_CHECK_FREQUENCY_DIVISOR 1
+
+set_global_assignment -name VHDL_INPUT_VERSION VHDL_2008
+set_global_assignment -name VHDL_FILE ../../src/mac_pkg.vhd
+set_global_assignment -name VHDL_FILE ../../src/registrador.vhd
+set_global_assignment -name VHDL_FILE ../../src/multiplicador.vhd
+set_global_assignment -name VHDL_FILE ../../src/somador.vhd
+set_global_assignment -name VHDL_FILE ../../src/mac.vhd
+set_global_assignment -name VHDL_FILE ../../src/soma_arvore.vhd
+set_global_assignment -name VHDL_FILE ../../src/mac_arvore.vhd
+set_global_assignment -name VHDL_FILE ../../src/mac_arvore_fpga.vhd
+set_global_assignment -name SDC_FILE ../../fpga/mac.sdc
+
+set_global_assignment -name LAST_QUARTUS_VERSION "20.1.0 Lite Edition"
