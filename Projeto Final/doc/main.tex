@@ -1,0 +1,396 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{geometry}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\geometry{margin=2.5cm}
+
+\title{Projeto Final -- MAC de 32 bits em FPGA}
+\author{Leonardo Marques}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\section{Objetivo}
+
+Projetar em hardware um circuito \textbf{MAC} (\emph{Multiply-ACcumulate}), que
+multiplica dois números de 32 bits e soma o resultado a um acumulador:
+\begin{equation}
+  \mathrm{acc} \leftarrow \mathrm{acc} + A \times B
+\end{equation}
+O MAC é a operação central de filtros digitais (FIR), produto escalar e
+multiplicação de matrizes. O projeto é descrito em VHDL-2008, simulado com
+GHDL e pensado para síntese em FPGA.
+
+\section{Especificação}
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+Item & Escolha \\
+\midrule
+Entradas $A$ e $B$ & 32 bits, \textbf{com sinal} (complemento de 2) \\
+Produto $A\times B$ & 64 bits (nunca estoura) \\
+Acumulador & 72 bits (64 + 8 bits de guarda) \\
+Latência & 3 ciclos de clock \\
+Vazão & 1 operação por ciclo (pipeline) \\
+Reset & síncrono \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Faixa dinâmica}
+
+Para $N=32$ bits com sinal, os valores vão de $-2^{31}$ a $2^{31}-1$. O maior
+produto em módulo ocorre em $(-2^{31})\times(-2^{31})$:
+\begin{equation}
+  |A\times B|_{max} = 2^{62}
+  \;\rightarrow\; 2N = 64\ \text{bits (63 de magnitude + sinal)}.
+\end{equation}
+
+Se somarmos $K$ produtos, o pior caso é $K\cdot 2^{62}$. Com $G$ bits de guarda
+o acumulador tem $64+G$ bits e vai de $-2^{63+G}$ a $2^{63+G}-1$. Para $G=8$:
+\begin{equation}
+  K\cdot 2^{62} < 2^{71}
+  \;\Rightarrow\; K \le 2^{9}-1 = 511
+\end{equation}
+produtos de pior caso sem estouro (com dados típicos, muito mais). O número de
+bits de guarda é um parâmetro (\texttt{GUARD}) e pode ser aumentado.
+
+\section{Arquitetura}
+
+O circuito tem 3 estágios de pipeline, separados por registradores. Isso
+quebra o caminho crítico (multiplicador e somador ficam em ciclos diferentes) e
+permite aceitar uma nova operação a cada ciclo.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[
+  node distance=9mm and 8mm,
+  blk/.style={draw, minimum width=17mm, minimum height=10mm, align=center, font=\small},
+  reg/.style={draw, fill=gray!20, minimum width=11mm, minimum height=10mm, align=center, font=\small},
+  arr/.style={-{Latex[length=2mm]}}]
+
+  \node (a) {$A$};
+  \node[below=4mm of a] (b) {$B$};
+  \node[reg, right=7mm of $(a)!0.5!(b)$] (r1) {REG\\$A,B$};
+  \node[blk, right=of r1] (mul) {$\times$\\multiplicador};
+  \node[reg, right=of mul] (r2) {REG\\$P$};
+  \node[blk, right=of r2] (add) {$+$\\somador};
+  \node[reg, right=of add] (r3) {REG\\acc};
+  \node[right=7mm of r3] (out) {acc\_out};
+
+  \draw[arr] (a) -- ($(r1.west)+(0,3mm)$);
+  \draw[arr] (b) -- ($(r1.west)+(0,-3mm)$);
+  \draw[arr] (r1) -- (mul);
+  \draw[arr] (mul) -- (r2) node[midway, above, font=\scriptsize] {64};
+  \draw[arr] (r2) -- (add);
+  \draw[arr] (add) -- (r3);
+  \draw[arr] (r3) -- (out);
+
+  % realimentação do acumulador
+  \node[blk, below=10mm of add, minimum width=12mm, minimum height=7mm] (mux) {$0$ se\\\texttt{first}};
+  \draw[arr] (r3.south) -- ++(0,-14mm) -| (mux.east);
+  \draw[arr] (mux.north) -- ($(add.south)$);
+\end{tikzpicture}
+\caption{Diagrama de blocos do MAC (sinais de controle omitidos).}
+\end{figure}
+
+\subsection{Estágios}
+
+\begin{center}
+\begin{tabular}{clp{7.2cm}}
+\toprule
+Estágio & Ciclo & O que acontece \\
+\midrule
+1 & $t$   & $A$, $B$ e os bits de controle são capturados nos registradores. \\
+2 & $t+1$ & O multiplicador calcula $A\times B$; o produto (64 bits) é registrado. \\
+3 & $t+2$ & O somador calcula $\mathrm{acc}+P$; o resultado (72 bits) é registrado. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+O resultado da operação aplicada no ciclo $t$ aparece em \texttt{acc\_out} logo
+após a 3ª borda de subida (junto com \texttt{valid\_out} $=1$).
+
+\subsection{Sinais de controle}
+
+\begin{center}
+\begin{tabular}{lp{9cm}}
+\toprule
+Sinal & Função \\
+\midrule
+\texttt{valid\_in}  & $1$: o par $(A,B)$ deste ciclo é uma operação válida. Com $0$ o acumulador mantém o valor (bolha). \\
+\texttt{first\_in}  & $1$: início de uma nova soma. O acumulador antigo é ignorado: $\mathrm{acc}\leftarrow A\times B$. \\
+\texttt{valid\_out} & $1$: \texttt{acc\_out} foi atualizado por uma operação válida. \\
+\texttt{rst}        & Reset síncrono: zera todos os registradores. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Os bits \texttt{valid} e \texttt{first} andam pelo pipeline junto com os dados,
+por isso cada operação é tratada corretamente mesmo com ciclos vazios no meio.
+
+\section{Módulos VHDL}
+
+Cada bloco do diagrama é um módulo separado, em \texttt{src/}.
+
+\begin{center}
+\begin{tabular}{lp{9.5cm}}
+\toprule
+Arquivo & Descrição \\
+\midrule
+\texttt{registrador.vhd}   & Registrador genérico de $W$ bits, com \texttt{rst} e \texttt{en}. É o único elemento de memória. \\
+\texttt{multiplicador.vhd} & Multiplicador combinacional com sinal, $N\times N\to 2N$ bits. \\
+\texttt{somador.vhd}       & Somador com sinal; estende o sinal do produto de 64 para 72 bits e soma ao acumulador. \\
+\texttt{mac.vhd}           & Topo: liga os módulos acima e implementa o pipeline e o controle. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{Interface do topo (\texttt{mac}).}
+Parâmetros: \texttt{N} (padrão 32) e \texttt{GUARD} (padrão 8).
+
+\begin{center}
+\begin{tabular}{llll}
+\toprule
+Porta & Dir. & Largura & Descrição \\
+\midrule
+\texttt{clk}       & in  & 1  & clock \\
+\texttt{rst}       & in  & 1  & reset síncrono \\
+\texttt{valid\_in} & in  & 1  & operação válida \\
+\texttt{first\_in} & in  & 1  & reinicia a soma \\
+\texttt{a}, \texttt{b} & in & $N$ & operandos com sinal \\
+\texttt{valid\_out}& out & 1  & saída válida \\
+\texttt{acc\_out}  & out & $2N+\mathrm{GUARD}$ & acumulador com sinal \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{Escolhas de projeto.}
+O produto é escrito com o operador \texttt{*} do \texttt{numeric\_std}; assim a
+ferramenta de síntese o mapeia nos blocos DSP da FPGA, que são mais rápidos e
+menores que um multiplicador feito em LUTs. A estrutura em módulos permite
+trocar o multiplicador por outro (por exemplo, Booth ou árvore de Wallace,
+vistos na disciplina) sem mexer no resto do circuito.
+
+\section{Verificação}
+
+Os testes ficam em \texttt{tb/} e são \textbf{auto-verificáveis}: comparam a
+saída do circuito com um modelo de referência e imprimem \texttt{TESTE OK} ou
+o número de erros. A referência da multiplicação (\texttt{mult\_ref}) é feita
+somando produtos parciais em um laço, e não com o operador \texttt{*}, para que
+o teste seja independente do código testado.
+
+\begin{center}
+\begin{tabular}{lp{9.5cm}}
+\toprule
+Testbench & O que verifica \\
+\midrule
+\texttt{tb\_multiplicador} & 9 casos dirigidos (sinais, zero, extremos) e 2000 casos aleatórios. \\
+\texttt{tb\_somador}       & Casos dirigidos (extensão de sinal, carry além de 64 bits) e 2000 aleatórios por $(a+b)-b=a$. \\
+\texttt{tb\_mac}           & Teste completo do pipeline (abaixo). \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{Testes do \texttt{tb\_mac}.}
+\begin{enumerate}
+  \item Reset: saída zerada.
+  \item Operações simples com números positivos e negativos.
+  \item Bolhas no pipeline: o acumulador deve manter o valor.
+  \item \texttt{first\_in} reiniciando a soma no meio do fluxo.
+  \item Extremos ($-2^{31}\times-2^{31}$ etc.) e 500 produtos máximos acumulados (usa os bits de guarda).
+  \item 5000 ciclos aleatórios (80\% com operação, 2\% com reinício), em fluxo contínuo.
+\end{enumerate}
+
+O verificador roda em paralelo ao estímulo: a cada ciclo lê as entradas,
+atualiza o acumulador de referência e compara com a saída do MAC após a latência
+de 3 ciclos. Como teste do próprio testbench, foram inseridos defeitos de
+propósito no MAC (produto sem sinal, \texttt{first\_in} ignorado, acumulador
+somando durante bolhas) e todos foram detectados.
+
+\section{Árvore de MACs}
+
+Um único MAC processa 1 par $(A,B)$ por ciclo. Para processar $L$ pares por
+ciclo (produto escalar de vetores), usamos $L$ MACs em paralelo e uma
+\textbf{árvore de somadores} que junta os acumuladores:
+\begin{equation}
+  \mathrm{soma} \leftarrow \mathrm{soma} + \sum_{k=0}^{L-1} A_k \times B_k
+\end{equation}
+Cada MAC acumula só a sua posição $k$ do vetor; a árvore soma os $L$
+acumuladores e entrega o total.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[
+  blk/.style={draw, minimum width=15mm, minimum height=7mm, align=center, font=\small},
+  add/.style={draw, circle, inner sep=1pt, font=\small},
+  reg/.style={draw, fill=gray!20, minimum width=3mm, minimum height=6mm},
+  arr/.style={-{Latex[length=2mm]}}]
+  \foreach \i/\y in {0/3, 1/2, 2/1, 3/0} {
+    \node[blk] (m\i) at (0,\y) {MAC \i};
+    \node[left=6mm of m\i, font=\scriptsize] (in\i) {$A_\i,B_\i$};
+    \draw[arr] (in\i) -- (m\i);
+  }
+  \node[add] (s1) at (2.6,2.5) {$+$};
+  \node[add] (s2) at (2.6,0.5) {$+$};
+  \node[add] (s3) at (4.6,1.5) {$+$};
+  \node[reg] at (3.3,2.5) (r1) {};
+  \node[reg] at (3.3,0.5) (r2) {};
+  \node[reg] at (5.3,1.5) (r3) {};
+  \node[right=7mm of r3] (out) {\texttt{sum\_out}};
+  \draw[arr] (m0.east) -- (s1); \draw[arr] (m1.east) -- (s1);
+  \draw[arr] (m2.east) -- (s2); \draw[arr] (m3.east) -- (s2);
+  \draw[arr] (s1) -- (r1); \draw[arr] (s2) -- (r2);
+  \draw[arr] (r1) -| (s3); \draw[arr] (r2) -| (s3);
+  \draw[arr] (s3) -- (r3); \draw[arr] (r3) -- (out);
+\end{tikzpicture}
+\caption{Árvore com $L=4$ MACs. Os quadrados cinza são registradores de pipeline.}
+\end{figure}
+
+\paragraph{Latência e largura.}
+Cada nível da árvore tem um registrador, então com $L$ lanes:
+\begin{equation}
+  \text{latência} = 3 + \log_2 L\ \text{ciclos}, \qquad
+  \text{largura de \texttt{sum\_out}} = 2N + \mathrm{GUARD} + \log_2 L\ \text{bits.}
+\end{equation}
+Cada nível soma dois números e por isso ganha 1 bit; assim a soma dos $L$
+acumuladores nunca estoura. A vazão passa a ser $L$ produtos por ciclo.
+Os sinais de controle (\texttt{valid\_in}, \texttt{first\_in}, \texttt{valid\_out})
+funcionam como no MAC simples e valem para todos os lanes.
+
+\paragraph{Módulos novos.}
+\begin{center}
+\begin{tabular}{lp{9.5cm}}
+\toprule
+Arquivo & Descrição \\
+\midrule
+\texttt{mac\_pkg.vhd}      & Função \texttt{clog2} (log2 arredondado para cima). \\
+\texttt{soma\_arvore.vhd}  & Árvore de somadores com pipeline (reaproveita \texttt{somador} e \texttt{registrador}). \\
+\texttt{mac\_arvore.vhd}   & Topo: $L$ instâncias de \texttt{mac} (\texttt{for-generate}) + \texttt{soma\_arvore}. O módulo \texttt{mac} não foi alterado. \\
+\bottomrule
+\end{tabular}
+\end{center}
+Parâmetros de \texttt{mac\_arvore}: \texttt{N}, \texttt{GUARD} e \texttt{LANES}
+(potência de 2, $\ge 2$). Os vetores são passados ``achatados'':
+\texttt{a((k+1)*N-1 downto k*N)} é o elemento $k$.
+
+\paragraph{Testes.}
+\texttt{tb\_soma\_arvore} compara a árvore com uma soma em laço (casos
+dirigidos, incluindo $-2^{71}$ em todas as entradas, e 500 aleatórios).
+\texttt{tb\_mac\_arvore} usa a mesma estrutura do \texttt{tb\_mac}
+(reset, operações simples, bolhas, reinício, extremos e 3000 ciclos
+aleatórios), com a referência $\mathrm{acc}_{ref}\mathrel{+}=\sum_k A_k B_k$.
+\texttt{LANES} é um \emph{generic} do testbench e o \texttt{Makefile} roda
+com $L=2$, $4$ e $8$. Um defeito inserido de propósito na árvore (somar o
+mesmo nó duas vezes) foi detectado.
+
+\section{Topo para a FPGA (limite de pinos)}
+
+A árvore de MACs com $L=8$ tem $8\times2\times32 = 512$ bits de entrada mais os
+controles (516 pinos), e o Cyclone IV EP4CGX150DF31C7 tem apenas 492 pinos de
+entrada. Por isso \texttt{mac\_arvore} \textbf{não} deve ser o topo na placa.
+O módulo \texttt{mac\_arvore\_fpga} resolve isso com 44 pinos de entrada e 33
+de saída:
+
+\begin{itemize}
+  \item \textbf{Carga:} o valor é colocado em \texttt{dado} (32 bits), o lane
+        é escolhido em \texttt{lane} e um pulso em \texttt{wr\_a} ou
+        \texttt{wr\_b} grava $A_k$ ou $B_k$ em registradores internos.
+  \item \textbf{Execução:} \texttt{executa} $=1$ dispara uma operação do MAC
+        (com \texttt{first\_in} como antes). Os operandos ficam guardados, então
+        manter \texttt{executa} em 1 repete a operação a cada ciclo.
+  \item \textbf{Leitura:} o resultado ($75$ bits para $L=8$) é lido em janelas
+        de 32 bits escolhidas por \texttt{sel\_saida} (0 = menos
+        significativa), com extensão de sinal.
+\end{itemize}
+
+O \texttt{tb\_mac\_arvore\_fpga} carrega vetores, executa e confere as janelas
+(produto simples, acumulação, resultado negativo e o extremo $2^{64}$).
+No Quartus, defina \texttt{mac\_arvore\_fpga} como \emph{top-level entity}
+(\emph{Assignments $\to$ Settings $\to$ General}) e use VHDL-2008.
+Os sinais \texttt{rst}, \texttt{wr\_*}, \texttt{executa} etc.\ vêm de
+chaves/botões ou de um módulo de controle; se forem botões, é preciso
+sincronizá-los e tratar \emph{debounce}.
+
+\section{Síntese em FPGA}
+
+\begin{itemize}
+  \item Todas as saídas dos estágios são registradas, então o caminho crítico é
+        o multiplicador \emph{ou} o somador de 72 bits, nunca os dois juntos.
+  \item O multiplicador $32\times32$ é dividido pela ferramenta em vários blocos
+        DSP; dependendo do dispositivo, a ferramenta pode usar os registradores
+        internos do DSP para absorver \texttt{REG $P$}.
+  \item O arquivo \texttt{fpga/mac.sdc} traz uma restrição de clock de exemplo
+        (100 MHz). Ajuste o período para a frequência desejada.
+  \item Para usar em placa, é preciso um \emph{wrapper} que ligue \texttt{clk},
+        \texttt{rst} e as entradas a pinos, chaves ou a um módulo de
+        controle (por exemplo, uma memória que alimenta $A$ e $B$).
+\end{itemize}
+
+Resultados do Quartus Prime 20.1 (Lite) para o topo \texttt{mac\_arvore\_fpga}
+com $L=8$ lanes, $N=32$ e \texttt{GUARD}$=8$, com a restrição de clock de
+100 MHz (\texttt{fpga/mac.sdc}):
+
+\begin{center}
+\begin{tabular}{lr}
+\toprule
+Item & Valor \\
+\midrule
+Dispositivo & Cyclone IV GX EP4CGX150DF31C7 \\
+Elementos lógicos & 3\,155 / 149\,760 (2\%) \\
+Registradores & 2\,155 (1\%) \\
+Multiplicadores embarcados 9 bits & 64 / 720 (9\%) \\
+Memória & 0 bits \\
+Pinos de E/S & 77 / 508 (15\%) \\
+$f_{max}$ (modelo \emph{Slow} 85\,\textdegree C) & 103,6 MHz \\
+$f_{max}$ (modelo \emph{Slow} 0\,\textdegree C) & 116,4 MHz \\
+Folga de \emph{setup} em 100 MHz (85\,\textdegree C) & $+0{,}35$ ns \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Cada MAC usa 8 multiplicadores de 9 bits ($32\times32$ com sinal) e cerca de
+320 elementos lógicos; os 8 lanes somam 64 multiplicadores. O caminho crítico
+é o estágio do multiplicador (\texttt{reg\_b} $\to$ \texttt{reg\_prod}, atraso de
+dados de $\approx 10{,}1$ ns), como esperado: o pipeline separa o multiplicador
+do somador de 72 bits, e o multiplicador passa a limitar a frequência.
+Para frequências maiores seria preciso dividir o multiplicador em mais um
+estágio de pipeline.
+
+\paragraph{Reprodução.} O projeto está em \texttt{quartus/projeto/}
+(abrir \texttt{mac\_arvore.qpf}); ele já usa VHDL-2008 e o \texttt{mac.sdc}.
+Sem o arquivo de restrição o Quartus assume um clock de 1 ns e reporta
+\emph{slack} negativo, mesmo com a $f_{max}$ correta.
+
+\section{Como executar}
+
+Requer GHDL com suporte a VHDL-2008. Na pasta do projeto:
+\begin{center}
+\begin{tabular}{ll}
+\texttt{make}      & roda todos os testbenches \\
+\texttt{make test\_arvore} & roda só a árvore de MACs ($L=2,4,8$) \\
+\texttt{make test\_mac} & roda só o testbench do MAC \\
+\texttt{make wave} & gera \texttt{build/tb\_mac.ghw} para o GTKWave \\
+\texttt{make clean} & apaga os arquivos gerados \\
+\end{tabular}
+\end{center}
+
+\paragraph{Estrutura de pastas.}
+\begin{center}
+\begin{tabular}{ll}
+\texttt{src/}  & código do circuito (8 módulos) \\
+\texttt{tb/}   & pacote de apoio e testbenches \\
+\texttt{fpga/} & restrição de clock de exemplo \\
+\texttt{doc/}  & este documento \\
+\texttt{Makefile} & compilação e simulação \\
+\end{tabular}
+\end{center}
+
+\end{document}
