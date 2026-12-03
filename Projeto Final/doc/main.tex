@@ -4,393 +4,432 @@
 \usepackage[brazil]{babel}
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs}
+\usepackage{float}
+\usepackage{graphicx}
+\usepackage{pdflscape}
 \usepackage{geometry}
 \usepackage{tikz}
-\usetikzlibrary{arrows.meta,positioning,calc}
+\usetikzlibrary{arrows.meta,positioning,calc,decorations.markings}
 \geometry{margin=2.5cm}
 
-\title{Projeto Final -- MAC de 32 bits em FPGA}
+\title{Projeto Final -- Rede de MACs com CSA 4:2}
 \author{Leonardo Marques}
 \date{\today}
+
+\tikzset{
+  blk/.style={draw, minimum width=13mm, minimum height=8mm, align=center, font=\small},
+  csa/.style={draw, fill=blue!10, minimum width=16mm, minimum height=14mm, align=center, font=\small},
+  reg/.style={draw, fill=gray!20, minimum width=9mm, minimum height=8mm, align=center, font=\small},
+  arr/.style={-{Latex[length=2mm]}},
+  bus/.style={-{Latex[length=2mm]}, postaction={decorate,decoration={markings,mark=at position 0.5 with {\draw[-,thin] (-1.2pt,-3pt) -- (1.2pt,3pt);}}}},
+  nb/.style={font=\tiny, inner sep=1.5pt},
+  sl/.style={font=\scriptsize, inner sep=1.5pt},
+  dest/.style={-{Latex[length=2mm]}, very thick, blue!70!black}
+}
 
 \begin{document}
 \maketitle
 
 \section{Objetivo}
 
-Projetar em hardware um circuito \textbf{MAC} (\emph{Multiply-ACcumulate}), que
-multiplica dois números de 32 bits e soma o resultado a um acumulador:
+Projetar em VHDL-2008 uma rede de MACs (\emph{multiply-accumulate}) de
+operandos de 32 bits em que o resultado de um MAC entra no CSA do MAC
+seguinte, e compará-la com uma rede \textbf{baseline}, cujos MACs usam
+somadores com propagação de carry. As duas redes calculam
 \begin{equation}
-  \mathrm{acc} \leftarrow \mathrm{acc} + A \times B
+  y = A_0B_0 + A_1B_1 + A_2B_2 + A_3B_3
 \end{equation}
-O MAC é a operação central de filtros digitais (FIR), produto escalar e
-multiplicação de matrizes. O projeto é descrito em VHDL-2008, simulado com
-GHDL e pensado para síntese em FPGA.
+e foram sintetizadas para a FPGA Cyclone IV GX EP4CGX150DF31C7.
 
-\section{Especificação}
+\section{Largura dos dados}
 
-\begin{center}
-\begin{tabular}{ll}
-\toprule
-Item & Escolha \\
-\midrule
-Entradas $A$ e $B$ & 32 bits, \textbf{com sinal} (complemento de 2) \\
-Produto $A\times B$ & 64 bits (nunca estoura) \\
-Acumulador & 72 bits (64 + 8 bits de guarda) \\
-Latência & 3 ciclos de clock \\
-Vazão & 1 operação por ciclo (pipeline) \\
-Reset & síncrono \\
-\bottomrule
-\end{tabular}
-\end{center}
+Os operandos $A_i$ e $B_i$ têm $N=32$ bits, com sinal. A largura dos vetores
+internos ($S$, $C$, $S_{in}$, $C_{in}$ e o acumulador) é $W=66$ bits, e não 64.
+\begin{itemize}
+  \item Um produto $32\times32$ com sinal cabe em $2N=64$ bits: o maior valor é
+  $(-2^{31})(-2^{31})=2^{62}<2^{63}$.
+  \item A rede soma $M=4$ produtos. No pior caso os quatro valem $2^{62}$ e
+  $y=4\cdot2^{62}=2^{64}$. Com sinal, $2^{64}$ exige 66 bits (65 bits só
+  chegam a $2^{64}-1$); em 64 bits esse caso estouraria.
+  \item Em geral, $W=2N+\lceil\log_2 M\rceil=64+2=66$ bits.
+\end{itemize}
+Todos os MACs usam a mesma largura $W$, mesmo os primeiros, que poderiam usar
+menos; isso mantém o hardware uniforme. Nos vetores carry-save, $S$ e $C$ têm
+$W$ bits cada: $C$ guarda um carry por posição de bit (deslocado 1 bit), e o
+valor é $S+C$.
 
-\section{Faixa dinâmica}
+\section{Os dois MACs}
 
-Para $N=32$ bits com sinal, os valores vão de $-2^{31}$ a $2^{31}-1$. O maior
-produto em módulo ocorre em $(-2^{31})\times(-2^{31})$:
-\begin{equation}
-  |A\times B|_{max} = 2^{62}
-  \;\rightarrow\; 2N = 64\ \text{bits (63 de magnitude + sinal)}.
-\end{equation}
-
-Se somarmos $K$ produtos, o pior caso é $K\cdot 2^{62}$. Com $G$ bits de guarda
-o acumulador tem $64+G$ bits e vai de $-2^{63+G}$ a $2^{63+G}-1$. Para $G=8$:
-\begin{equation}
-  K\cdot 2^{62} < 2^{71}
-  \;\Rightarrow\; K \le 2^{9}-1 = 511
-\end{equation}
-produtos de pior caso sem estouro (com dados típicos, muito mais). O número de
-bits de guarda é um parâmetro (\texttt{GUARD}) e pode ser aumentado.
-
-\section{Arquitetura}
-
-O circuito tem 3 estágios de pipeline, separados por registradores. Isso
-quebra o caminho crítico (multiplicador e somador ficam em ciclos diferentes) e
-permite aceitar uma nova operação a cada ciclo.
-
-\begin{figure}[h]
+\begin{figure}[H]
 \centering
-\begin{tikzpicture}[
-  node distance=9mm and 8mm,
-  blk/.style={draw, minimum width=17mm, minimum height=10mm, align=center, font=\small},
-  reg/.style={draw, fill=gray!20, minimum width=11mm, minimum height=10mm, align=center, font=\small},
-  arr/.style={-{Latex[length=2mm]}}]
+\begin{tikzpicture}
+  \node[font=\bfseries\small] at (-0.4,1.2) {Baseline};
+  \node (a1) at (1.2,1.45) {$A$};
+  \node (b1) at (1.2,0.95) {$B$};
+  \node[blk, minimum height=12mm] (m) at (3.2,1.2) {$\times$};
+  \draw[bus] (1.45,1.45) -- node[nb,above=3pt]{32} (2.55,1.45);
+  \draw[bus] (1.45,0.95) -- node[nb,above=3pt]{32} (2.55,0.95);
+  \node[blk, right=14mm of m] (p) {$+$};
+  \node[right=14mm of p] (o) {$acc_{out}$};
+  \node (ai) at ($(p)+(0,-1.4)$) {$acc_{in}$};
+  \draw[bus] (m) -- node[nb,above=3pt]{66} (p);
+  \draw[bus] (p) -- node[nb,above=3pt]{66} (o);
+  \draw[bus] (ai.north) -- node[nb,right=3pt]{66} (p);
 
-  \node (a) {$A$};
-  \node[below=4mm of a] (b) {$B$};
-  \node[reg, right=7mm of $(a)!0.5!(b)$] (r1) {REG\\$A,B$};
-  \node[blk, right=of r1] (mul) {$\times$\\multiplicador};
-  \node[reg, right=of mul] (r2) {REG\\$P$};
-  \node[blk, right=of r2] (add) {$+$\\somador};
-  \node[reg, right=of add] (r3) {REG\\acc};
-  \node[right=7mm of r3] (out) {acc\_out};
-
-  \draw[arr] (a) -- ($(r1.west)+(0,3mm)$);
-  \draw[arr] (b) -- ($(r1.west)+(0,-3mm)$);
-  \draw[arr] (r1) -- (mul);
-  \draw[arr] (mul) -- (r2) node[midway, above, font=\scriptsize] {64};
-  \draw[arr] (r2) -- (add);
-  \draw[arr] (add) -- (r3);
-  \draw[arr] (r3) -- (out);
-
-  % realimentação do acumulador
-  \node[blk, below=10mm of add, minimum width=12mm, minimum height=7mm] (mux) {$0$ se\\\texttt{first}};
-  \draw[arr] (r3.south) -- ++(0,-14mm) -| (mux.east);
-  \draw[arr] (mux.north) -- ($(add.south)$);
+  \node[font=\bfseries\small] at (-0.4,-2.5) {Rede};
+  \node[csa, minimum height=22mm] (c) at (6.4,-3.0) {CSA\\4:2};
+  \node[blk, minimum height=12mm] (m2) at (3.2,-2.5) {$\times$};
+  \node (a2) at (1.2,-2.25) {$A$};
+  \node (b2) at (1.2,-2.75) {$B$};
+  \draw[bus] (1.45,-2.25) -- node[nb,above=3pt]{32} (2.55,-2.25);
+  \draw[bus] (1.45,-2.75) -- node[nb,above=3pt]{32} (2.55,-2.75);
+  \draw[bus] (3.85,-2.25) -- node[nb,above=3pt,pos=0.5]{66} node[sl,above,pos=0.12]{$S$} (5.6,-2.25);
+  \draw[bus] (3.85,-2.75) -- node[nb,above=3pt,pos=0.5]{66} node[sl,above,pos=0.12]{$C$} (5.6,-2.75);
+  \node (sin) at (2.4,-3.25) {$S_{in}$};
+  \node (cin) at (2.4,-3.75) {$C_{in}$};
+  \draw[bus] (2.95,-3.25) -- node[nb,above=3pt]{66} (5.6,-3.25);
+  \draw[bus] (2.95,-3.75) -- node[nb,above=3pt]{66} (5.6,-3.75);
+  \node (so) at (8.9,-2.75) {$S_{out}$};
+  \node (co) at (8.9,-3.25) {$C_{out}$};
+  \draw[bus] (7.2,-2.75) -- node[nb,above=3pt]{66} (so.west);
+  \draw[bus] (7.2,-3.25) -- node[nb,above=3pt]{66} (co.west);
 \end{tikzpicture}
-\caption{Diagrama de blocos do MAC (sinais de controle omitidos).}
+\caption{Baseline: o carry é propagado duas vezes por MAC (multiplicador e
+acumulação). Rede: o multiplicador entrega o produto em carry-save
+($S+C=A\times B$) e o CSA 4:2 soma os 4 vetores $S$, $C$, $S_{in}$ e $C_{in}$
+sem propagar carry. $A$ e $B$ têm 32 bits; os demais vetores têm 66 bits.}
 \end{figure}
 
-\subsection{Estágios}
+\section{Blocos}
 
-\begin{center}
-\begin{tabular}{clp{7.2cm}}
+\paragraph{CSA 4:2 (\texttt{csa\_4\_2}).} Recebe 4 vetores e entrega 2, de
+modo que $S+C=x_1+x_2+x_3+x_4$. É formado por dois níveis de somadores
+completos: a primeira soma $x_1,x_2,x_3$ e a segunda soma o resultado com
+$x_4$. O carry de cada bit vale para o bit seguinte. Não há propagação:
+o atraso é o de dois somadores completos, qualquer que seja a largura.
+
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \tikzset{fa/.style={draw, fill=blue!10, minimum height=12mm, align=center, font=\small}}
+  % as 4 entradas chegam por cima; x4 passa ao lado do nível 1
+  \foreach \dx/\v in {-1.2/1, 0/2, 1.2/3, 2.7/4} {
+    \node[font=\small] at (\dx,7.0) {$x_{\v}$};
+  }
+  \foreach \dx in {-1.2, 0, 1.2} {
+    \draw[bus] (\dx,6.75) -- node[nb,right=3pt]{66} (\dx,5.6);
+  }
+  \draw[bus] (2.7,6.75) -- node[nb,right=3pt]{66} (2.7,2.1);
+  \node[fa, minimum width=36mm] at (0,5.0) {66 FA\\{\scriptsize nível 1}};
+  \draw[bus] (-1.2,4.4) -- node[nb,right=3pt]{66} node[sl,left,pos=0.25]{$s1$} (-1.2,2.1);
+  \draw[bus] (0,4.4) -- node[nb,right=3pt]{66} node[sl,left,pos=0.25]{$c1$} (0,2.1);
+  \node[fa, minimum width=60mm] at (0.45,1.5) {66 FA\\{\scriptsize nível 2}};
+  \draw[bus] (-0.6,0.9) -- node[nb,right=3pt]{66} node[sl,left,pos=0.2]{$s$} (-0.6,-0.3);
+  \draw[bus] (0.6,0.9) -- node[nb,right=3pt]{66} node[sl,left,pos=0.2]{$c$} (0.6,-0.3);
+\end{tikzpicture}
+\caption{CSA 4:2 (\texttt{csa\_4\_2}) com vetores de $W=66$ bits, fluxo de cima
+para baixo. Entram 4 vetores ($x_1$ a $x_4$) e saem 2 ($s$ e $c$). O nível 1
+soma $x_1$, $x_2$ e $x_3$; $x_4$ passa ao lado e entra no nível 2, junto com
+$s1$ e $c1$. Cada nível tem 66 somadores completos em paralelo. Os vetores de
+carry ($c1$ e $c$) já saem deslocados 1 bit para a esquerda, então nenhum carry
+se propaga além de um bit. $s+c=x_1+x_2+x_3+x_4$.}
+\end{figure}
+
+
+\begin{figure}[H]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \tikzset{fa/.style={draw, fill=blue!10, minimum height=14mm, align=center, font=\small}}
+  \node[font=\scriptsize\bfseries,anchor=east] at (-1.9,4.5) {nível 1};
+  \node[font=\scriptsize\bfseries,anchor=east] at (-1.9,1.5) {nível 2};
+  % bits 65, 64, ..., 1, 0 (da esquerda para a direita)
+  \foreach \x/\n in {1.5/65, 6.1/64, 12.7/1, 17.3/0} {
+    \node[font=\scriptsize\bfseries] at (\x+0.4,6.9) {bit \n};
+    \foreach \dx/\v in {-0.6/1, 0/2, 0.6/3, 1.4/4} {
+      \node[font=\scriptsize] at (\x+\dx,6.25) {$x_{\v}$};
+    }
+    \foreach \dx in {-0.6, 0, 0.6} { \draw[arr] (\x+\dx,6.0) -- (\x+\dx,5.2); }
+    \node[fa, minimum width=20mm] at (\x,4.5) {FA};
+    % x4 passa ao lado do nível 1
+    \draw[arr] (\x+1.4,6.0) -- (\x+1.4,2.2);
+    \node[fa, minimum width=32mm] at (\x+0.6,1.5) {FA};
+    \draw[arr] (\x+0.4,3.8) -- node[right,font=\scriptsize,pos=0.35]{$s1$} (\x+0.4,2.2);
+    \draw[arr] (\x+0.4,0.8) -- (\x+0.4,-0.15) node[below,font=\scriptsize]{$s_{\n}$};
+  }
+  % saídas de carry (c_{k+1}); a do bit 65 sai do vetor
+  \foreach \x/\nn in {6.1/65, 12.7/2, 17.3/1} {
+    \draw[arr] (\x-0.4,0.8) -- (\x-0.4,-0.15) node[below,font=\scriptsize]{$c_{\nn}$};
+  }
+  \draw[arr] (1.1,0.8) -- (1.1,-0.15) node[below,font=\scriptsize,align=center]{$c_{66}$\\descartado};
+  \node[font=\scriptsize] at (19.6,-0.45) {$c_{0}=0$};
+  % carry do nível 1: sai por baixo do FA do bit k e entra no nível 2 do bit k+1 (à esquerda)
+  \foreach \x/\xe in {6.1/1.5, 17.3/12.7} {
+    \draw[arr] (\x-0.4,3.8) -- node[left,font=\scriptsize,pos=0.4]{$c1$} (\x-0.4,3.3) -- (\xe+1.9,3.3) -- (\xe+1.9,2.2);
+  }
+  % bit 0: o nível 2 recebe 0 no lugar do carry
+  \draw[arr] (19.2,3.4) node[above,font=\scriptsize]{$0$} -- (19.2,2.2);
+  % bit 1 -> reticências -> bit 64
+  \draw[arr] (12.3,3.8) -- (12.3,3.3) -- node[above,font=\scriptsize]{$c1$} (10.6,3.3);
+  \draw[arr] (8.0,3.4) node[above,font=\scriptsize]{$c1$} -- (8.0,2.2);
+  % bit 65: o carry do nível 1 sai do vetor
+  \draw[arr] (1.1,3.8) -- (1.1,3.3) -- node[above,font=\scriptsize]{$c1$} (0.1,3.3) node[left,font=\scriptsize]{descartado};
+  \foreach \y in {6.25,4.5,1.5,-0.45} { \node at (9.4,\y) {$\cdots$}; }
+\end{tikzpicture}}
+\caption{CSA 4:2 bit a bit: bits 65 e 64, reticências e bits 1 e 0 (largura
+$W=66$). Cada bit recebe as 4 entradas $x_1$ a $x_4$ e usa dois somadores
+completos (FA), em dois níveis, qualquer que seja a largura: o nível 1 soma
+$x_1,x_2,x_3$ e o nível 2 soma $s1$, $x_4$ e o carry $c1$ do bit anterior. O
+carry de cada nível só vai para o bit seguinte, então nada se propaga além de
+um bit. No bit 0 o nível 2 recebe $0$ e $c_0=0$; no bit 65 os carries saem do
+vetor e são descartados (aritmética módulo $2^{66}$). $s+c=x_1+x_2+x_3+x_4$.}
+\end{figure}
+
+\paragraph{Multiplicador (\texttt{mult\_cs}).} Gera os 32 produtos parciais
+(Baugh-Wooley, para operandos com sinal) e os reduz a 2 vetores com uma árvore
+de CSA 4:2: $32\to16\to8\to4\to2$, ou seja, 4 níveis. Não tem somador final.
+É o bloco $\times$ da figura, nas duas redes.
+
+\paragraph{Baugh-Wooley.} O bit de sinal tem peso negativo. Os bits dos
+produtos parciais em que só um dos índices é o bit de sinal são
+complementados e soma-se a constante $K=2^N-2^{2N-1}$ (módulo $2^W$), que
+cabe na linha 0, onde os bits altos estão livres. Com $W>2N$ o produto já sai
+com o sinal estendido para a largura do acumulador.
+
+\section{Rede com 4 MACs}
+
+\begin{figure}[H]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[x=1cm,y=1cm]
+  % MAC 0 (sem CSA) e MACs 1 a 3 (com CSA)
+  \foreach \i/\X in {0/1.0, 1/4.4, 2/8.4, 3/12.4} {
+    \node[font=\small\bfseries] at (\X, 3.9) {MAC \i};
+    \node[font=\scriptsize] at (\X-0.3, 3.3) {$A_\i$};
+    \node[font=\scriptsize] at (\X+0.3, 3.3) {$B_\i$};
+    \node[blk] (m\i) at (\X, 1.9) {$\times$};
+    \draw[bus] (\X-0.3,3.05) -- node[nb,left=3pt]{32} (\X-0.3,2.3);
+    \draw[bus] (\X+0.3,3.05) -- node[nb,right=3pt]{32} (\X+0.3,2.3);
+  }
+  \foreach \i/\X in {1/4.4, 2/8.4, 3/12.4} {
+    \node[csa] (c\i) at (\X, 0) {CSA\\4:2};
+    \draw[bus] (\X-0.3,1.5) -- node[nb,left=3pt]{66} node[sl,left,pos=0.2]{$S$} (\X-0.3,0.7);
+    \draw[bus] (\X+0.3,1.5) -- node[nb,right=3pt]{66} node[sl,right,pos=0.2]{$C$} (\X+0.3,0.7);
+  }
+  % MAC 0: o produto (S, C) vai direto para o CSA do MAC 1
+  \draw[dest] (1.3,1.5) -- (1.3,0.25) -- node[nb,above=3pt,black,pos=0.45]{66} node[sl,above,pos=0.85]{$S_{in}$} (3.6,0.25);
+  \draw[dest] (0.7,1.5) -- (0.7,-0.25) -- node[nb,below=3pt,black,pos=0.5]{66} node[sl,below,pos=0.85]{$C_{in}$} (3.6,-0.25);
+  \node[font=\scriptsize] at (1.55,1.15) {$S$};
+  \node[font=\scriptsize] at (0.45,1.15) {$C$};
+  % CSA do MAC i -> CSA do MAC i+1
+  \foreach \X/\XX in {4.4/8.4, 8.4/12.4} {
+    \draw[dest] (\X+0.8,0.25) -- node[nb,above=3pt,black,pos=0.4]{66} node[sl,above,pos=0.82]{$S_{in}$} (\XX-0.8,0.25);
+    \draw[dest] (\X+0.8,-0.25) -- node[nb,below=3pt,black,pos=0.4]{66} node[sl,below,pos=0.82]{$C_{in}$} (\XX-0.8,-0.25);
+  }
+  % único somador com propagação de carry
+  \node[blk] (fin) at (15.6,0) {$+$};
+  \draw[bus] (13.2,0.25) -- node[nb,above=3pt]{66} node[sl,above,pos=0.82]{$S$} (14.95,0.25);
+  \draw[bus] (13.2,-0.25) -- node[nb,below=3pt]{66} node[sl,below,pos=0.82]{$C$} (14.95,-0.25);
+  \draw[bus] (fin.east) -- node[nb,above=3pt]{66} ++(1.4,0) node[right]{$y$};
+\end{tikzpicture}}
+\caption{Rede com 4 MACs, combinacional (sem registradores). As setas azuis
+mostram o resultado de um MAC entrando no CSA do seguinte, sempre em
+carry-save ($S$ e $C$). O MAC 0 não tem CSA: seu produto já é o $S_{in}$,
+$C_{in}$ do MAC 1. Só há um somador com propagação de carry, no fim. O traço
+inclinado marca um barramento e o número é a sua largura.}
+\end{figure}
+
+As duas redes são \textbf{combinacionais}: não há registradores nem clock.
+Os 4 MACs recebem seus operandos ao mesmo tempo, e $y$ fica pronto depois do
+atraso de propagação do pior caminho (Seção~\ref{sec:res}).
+
+\section{Arquivos}
+
+\begin{tabular}{ll}
 \toprule
-Estágio & Ciclo & O que acontece \\
+Arquivo & Função \\
 \midrule
-1 & $t$   & $A$, $B$ e os bits de controle são capturados nos registradores. \\
-2 & $t+1$ & O multiplicador calcula $A\times B$; o produto (64 bits) é registrado. \\
-3 & $t+2$ & O somador calcula $\mathrm{acc}+P$; o resultado (72 bits) é registrado. \\
+\texttt{csa\_4\_2.vhd}   & compressor 4:2 \\
+\texttt{mult\_cs.vhd}    & multiplicador com saída $S$, $C$ \\
+\texttt{mac\_cs.vhd}     & MAC com CSA 4:2 \\
+\texttt{mac\_base.vhd}   & MAC baseline \\
+\texttt{rede\_cs.vhd}    & rede de MACs com CSA 4:2 \\
+\texttt{rede\_base.vhd}  & rede de MACs baseline \\
+\midrule
+\texttt{tb/tb\_csa.vhd}, \texttt{tb\_mult\_cs.vhd}, \texttt{tb\_rede.vhd} & testes auto-verificáveis \\
+\texttt{tb/tb\_onda.vhd}  & casos para ver as formas de onda \\
+\texttt{fpga/medida.vhd}  & invólucro para medir o atraso \\
 \bottomrule
 \end{tabular}
-\end{center}
 
-O resultado da operação aplicada no ciclo $t$ aparece em \texttt{acc\_out} logo
-após a 3ª borda de subida (junto com \texttt{valid\_out} $=1$).
+\section{Verificação}\label{sec:verif}
 
-\subsection{Sinais de controle}
+Testes em GHDL (\texttt{make}), todos auto-verificáveis, com a referência
+calculada pelo operador \texttt{*} do VHDL:
+\begin{itemize}
+  \item \texttt{tb\_csa}: $S+C=x_1+x_2+x_3+x_4$ em 5000 casos aleatórios;
+  \item \texttt{tb\_mult\_cs}: $S+C=A\times B$ com sinal (casos fixos,
+        extremos $-2^{31}$ e $2^{31}-1$, e 5000 aleatórios);
+  \item \texttt{tb\_rede}: as duas redes recebem as mesmas entradas e são
+        comparadas com $\sum A_iB_i$, para 1, 2, 4 e 8 MACs (7 casos fixos,
+        com os extremos, e 3000 aleatórios em cada).
+\end{itemize}
+Todos passam sem erro. Como as redes são combinacionais, o testbench aplica as
+entradas, espera e compara; não há relógio nem latência.
 
-\begin{center}
-\begin{tabular}{lp{9cm}}
-\toprule
-Sinal & Função \\
-\midrule
-\texttt{valid\_in}  & $1$: o par $(A,B)$ deste ciclo é uma operação válida. Com $0$ o acumulador mantém o valor (bolha). \\
-\texttt{first\_in}  & $1$: início de uma nova soma. O acumulador antigo é ignorado: $\mathrm{acc}\leftarrow A\times B$. \\
-\texttt{valid\_out} & $1$: \texttt{acc\_out} foi atualizado por uma operação válida. \\
-\texttt{rst}        & Reset síncrono: zera todos os registradores. \\
-\bottomrule
-\end{tabular}
-\end{center}
+\paragraph{Formas de onda.} O \texttt{tb\_onda} (\texttt{make onda}) aplica
+7 casos fáceis de conferir à mão a uma rede de 4 MACs de 32 bits e grava as
+formas de onda em \texttt{build/onda.vcd} (abrir com
+\texttt{gtkwave build/onda.vcd sim/onda.gtkw}). A Figura~\ref{fig:onda} mostra
+os operandos, o acumulado do baseline depois de cada MAC, os vetores $S$ e $C$
+do último MAC da rede CSA, as duas saídas e a referência. Pontos a observar:
+\begin{itemize}
+  \item 1º caso: o acumulado do baseline cresce $5\to17\to38\to70$
+  (\texttt{0x05}, \texttt{0x11}, \texttt{0x26}, \texttt{0x46}), e
+  $1\cdot5+2\cdot6+3\cdot7+4\cdot8=70$;
+  \item no mesmo caso, $S=\texttt{3\_FFFF\_FFF8\_0000\_0006}$ e
+  $C=\texttt{0\_0000\_0008\_0000\_0040}$ não parecem o resultado, mas
+  somados dão $\texttt{0x46}=70$: os dígitos baixos somam $6+40=46$ e o
+  $\texttt{FFF8}+\texttt{0008}$ gera um carry que se propaga até o topo e sai
+  dos 66 bits (módulo $2^{66}$). É o carry-save: o carry só é resolvido no
+  somador final;
+  \item números negativos aparecem em complemento de 2: no 2º caso,
+  $B_1=-5$ é \texttt{FFFF\_FFFB};
+  \item 5º caso: $4\cdot(-2^{31})^2=2^{64}=\texttt{1\_0000\_0000\_0000\_0000}$,
+  que usa o bit 64 e só cabe porque $W=66$ (Seção~2);
+  \item \texttt{ok} fica em 1 o tempo todo: as duas redes batem com a
+  referência em todos os casos.
+\end{itemize}
 
-Os bits \texttt{valid} e \texttt{first} andam pelo pipeline junto com os dados,
-por isso cada operação é tratada corretamente mesmo com ciclos vazios no meio.
+\begin{landscape}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=0.85\textheight,keepaspectratio]{fig_onda.pdf}
+\caption{Formas de onda do \texttt{tb\_onda} (GHDL), em hexadecimal
+(complemento de 2, com ``\_'' a cada 4 dígitos; os vetores de 66 bits têm 17
+dígitos, e o primeiro só usa 2 bits).
+Azul: baseline; laranja: rede CSA 4:2; preto: referência calculada com o
+operador \texttt{*} do VHDL. Cada caso dura 20\,ns.}
+\label{fig:onda}
+\end{figure}
+\end{landscape}
 
-\section{Módulos VHDL}
+\section{Metodologia de medição}\label{sec:met}
 
-Cada bloco do diagrama é um módulo separado, em \texttt{src/}.
+Os atrasos \textbf{não} vêm de simulação. Uma simulação só mostra o atraso dos
+vetores aplicados; o pior caso garantido vem da \textbf{análise estática de
+timing} (STA) do Quartus, que percorre todos os caminhos do circuito já
+posicionado e roteado. O procedimento foi:
 
-\begin{center}
-\begin{tabular}{lp{9.5cm}}
-\toprule
-Arquivo & Descrição \\
-\midrule
-\texttt{registrador.vhd}   & Registrador genérico de $W$ bits, com \texttt{rst} e \texttt{en}. É o único elemento de memória. \\
-\texttt{multiplicador.vhd} & Multiplicador combinacional com sinal, $N\times N\to 2N$ bits. \\
-\texttt{somador.vhd}       & Somador com sinal; estende o sinal do produto de 64 para 72 bits e soma ao acumulador. \\
-\texttt{mac.vhd}           & Topo: liga os módulos acima e implementa o pipeline e o controle. \\
-\bottomrule
-\end{tabular}
-\end{center}
-
-\paragraph{Interface do topo (\texttt{mac}).}
-Parâmetros: \texttt{N} (padrão 32) e \texttt{GUARD} (padrão 8).
-
-\begin{center}
-\begin{tabular}{llll}
-\toprule
-Porta & Dir. & Largura & Descrição \\
-\midrule
-\texttt{clk}       & in  & 1  & clock \\
-\texttt{rst}       & in  & 1  & reset síncrono \\
-\texttt{valid\_in} & in  & 1  & operação válida \\
-\texttt{first\_in} & in  & 1  & reinicia a soma \\
-\texttt{a}, \texttt{b} & in & $N$ & operandos com sinal \\
-\texttt{valid\_out}& out & 1  & saída válida \\
-\texttt{acc\_out}  & out & $2N+\mathrm{GUARD}$ & acumulador com sinal \\
-\bottomrule
-\end{tabular}
-\end{center}
-
-\paragraph{Escolhas de projeto.}
-O produto é escrito com o operador \texttt{*} do \texttt{numeric\_std}; assim a
-ferramenta de síntese o mapeia nos blocos DSP da FPGA, que são mais rápidos e
-menores que um multiplicador feito em LUTs. A estrutura em módulos permite
-trocar o multiplicador por outro (por exemplo, Booth ou árvore de Wallace,
-vistos na disciplina) sem mexer no resto do circuito.
-
-\section{Verificação}
-
-Os testes ficam em \texttt{tb/} e são \textbf{auto-verificáveis}: comparam a
-saída do circuito com um modelo de referência e imprimem \texttt{TESTE OK} ou
-o número de erros. A referência da multiplicação (\texttt{mult\_ref}) é feita
-somando produtos parciais em um laço, e não com o operador \texttt{*}, para que
-o teste seja independente do código testado.
-
-\begin{center}
-\begin{tabular}{lp{9.5cm}}
-\toprule
-Testbench & O que verifica \\
-\midrule
-\texttt{tb\_multiplicador} & 9 casos dirigidos (sinais, zero, extremos) e 2000 casos aleatórios. \\
-\texttt{tb\_somador}       & Casos dirigidos (extensão de sinal, carry além de 64 bits) e 2000 aleatórios por $(a+b)-b=a$. \\
-\texttt{tb\_mac}           & Teste completo do pipeline (abaixo). \\
-\bottomrule
-\end{tabular}
-\end{center}
-
-\paragraph{Testes do \texttt{tb\_mac}.}
 \begin{enumerate}
-  \item Reset: saída zerada.
-  \item Operações simples com números positivos e negativos.
-  \item Bolhas no pipeline: o acumulador deve manter o valor.
-  \item \texttt{first\_in} reiniciando a soma no meio do fluxo.
-  \item Extremos ($-2^{31}\times-2^{31}$ etc.) e 500 produtos máximos acumulados (usa os bits de guarda).
-  \item 5000 ciclos aleatórios (80\% com operação, 2\% com reinício), em fluxo contínuo.
+  \item \textbf{Verificação funcional} (GHDL, \texttt{make}): as duas redes são
+  comparadas com $\sum A_iB_i$ calculado pelo operador \texttt{*} do VHDL
+  (Seção~\ref{sec:verif}). Só depois disso se mede o atraso.
+  \item \textbf{Invólucro de medida} (\texttt{fpga/medida.vhd}): as redes são
+  combinacionais, então cada uma é envolvida por registradores na entrada
+  ($A$, $B$) e na saída ($y$), e as portas do invólucro são \emph{pinos
+  virtuais}. Assim o caminho crítico fica entre registradores e não inclui
+  os buffers de entrada e saída da FPGA. Os registradores não fazem parte do
+  projeto; servem só para a medida.
+  \item \textbf{Síntese, posicionamento e roteamento} no Quartus Prime 20.1 Lite
+  para a Cyclone IV GX EP4CGX150DF31C7 (\texttt{quartus\_map},
+  \texttt{quartus\_fit}).
+  \item \textbf{STA} no TimeQuest (\texttt{quartus\_sta}), modelo lento,
+  1200\,mV, 85\,$^\circ$C (o pior caso), com o relógio restrito em
+  \texttt{fpga/medida.sdc}. Lê-se a Fmax e toma-se
+  $\text{atraso}=1/F_{max}$. Esse valor inclui o $t_{co}$ e o $t_{su}$ dos
+  registradores do invólucro (menos de 1\,ns), igual para as duas redes.
+  \item \textbf{Sementes}: o posicionamento do fitter depende de uma semente
+  aleatória, e o atraso varia alguns por cento com ela. Cada configuração foi
+  compilada com 2 sementes; os gráficos mostram a média (ponto) e o mínimo e o
+  máximo (barra vertical).
+  \item \textbf{Varredura}: $N\in\{4,8,16,32,64\}$ com 4 MACs, e
+  $M\in\{2,4,8,16\}$ MACs com $N=32$. $N$ precisa ser potência de 2 (árvore
+  de CSA 4:2 do multiplicador), e a largura acompanha:
+  $W=2N+\lceil\log_2 M\rceil$ (Seção~2).
 \end{enumerate}
 
-O verificador roda em paralelo ao estímulo: a cada ciclo lê as entradas,
-atualiza o acumulador de referência e compara com a saída do MAC após a latência
-de 3 ciclos. Como teste do próprio testbench, foram inseridos defeitos de
-propósito no MAC (produto sem sinal, \texttt{first\_in} ignorado, acumulador
-somando durante bolhas) e todos foram detectados.
+Tudo é automático: \texttt{quartus/varredura.sh} gera um projeto por
+configuração, roda o Quartus e grava \texttt{quartus/varredura.csv} (rede, $N$,
+$M$, $W$, semente, Fmax, atraso, elementos lógicos); \texttt{doc/graficos.py}
+lê esse arquivo e gera os gráficos.
 
-\section{Árvore de MACs}
+\section{Resultados de síntese}\label{sec:res}
 
-Um único MAC processa 1 par $(A,B)$ por ciclo. Para processar $L$ pares por
-ciclo (produto escalar de vetores), usamos $L$ MACs em paralelo e uma
-\textbf{árvore de somadores} que junta os acumuladores:
-\begin{equation}
-  \mathrm{soma} \leftarrow \mathrm{soma} + \sum_{k=0}^{L-1} A_k \times B_k
-\end{equation}
-Cada MAC acumula só a sua posição $k$ do vetor; a árvore soma os $L$
-acumuladores e entrega o total.
+Medidas feitas como descrito na Seção~\ref{sec:met}. As configurações grandes
+($N=64$; 16 MACs; e 8 MACs na rede CSA) têm só a semente 1, porque a varredura
+foi interrompida antes da semente 2; as demais têm as duas. Os dados brutos
+estão em \texttt{quartus/varredura.csv}.
 
-\begin{figure}[ht]
+\paragraph{Caso de referência ($N=32$, 4 MACs).}
+
+\begin{center}
+\begin{tabular}{lrr}
+\toprule
+ & Baseline & Rede CSA 4:2 \\
+\midrule
+Atraso, sementes 1 e 2 (ns) & 16,22; 15,94 & 15,74; 15,55 \\
+Atraso médio (ns)           & 16,08 & 15,64 \\
+Elementos lógicos (média)   & 11.329 & 11.695 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+A rede CSA ficou cerca de \textbf{3\% mais rápida}, com 3\% mais elementos
+lógicos. A diferença é da ordem da variação entre sementes (cerca de 2\%), mas
+apareceu nas duas.
+
+\begin{figure}[H]
 \centering
-\begin{tikzpicture}[
-  blk/.style={draw, minimum width=15mm, minimum height=7mm, align=center, font=\small},
-  add/.style={draw, circle, inner sep=1pt, font=\small},
-  reg/.style={draw, fill=gray!20, minimum width=3mm, minimum height=6mm},
-  arr/.style={-{Latex[length=2mm]}}]
-  \foreach \i/\y in {0/3, 1/2, 2/1, 3/0} {
-    \node[blk] (m\i) at (0,\y) {MAC \i};
-    \node[left=6mm of m\i, font=\scriptsize] (in\i) {$A_\i,B_\i$};
-    \draw[arr] (in\i) -- (m\i);
-  }
-  \node[add] (s1) at (2.6,2.5) {$+$};
-  \node[add] (s2) at (2.6,0.5) {$+$};
-  \node[add] (s3) at (4.6,1.5) {$+$};
-  \node[reg] at (3.3,2.5) (r1) {};
-  \node[reg] at (3.3,0.5) (r2) {};
-  \node[reg] at (5.3,1.5) (r3) {};
-  \node[right=7mm of r3] (out) {\texttt{sum\_out}};
-  \draw[arr] (m0.east) -- (s1); \draw[arr] (m1.east) -- (s1);
-  \draw[arr] (m2.east) -- (s2); \draw[arr] (m3.east) -- (s2);
-  \draw[arr] (s1) -- (r1); \draw[arr] (s2) -- (r2);
-  \draw[arr] (r1) -| (s3); \draw[arr] (r2) -| (s3);
-  \draw[arr] (s3) -- (r3); \draw[arr] (r3) -- (out);
-\end{tikzpicture}
-\caption{Árvore com $L=4$ MACs. Os quadrados cinza são registradores de pipeline.}
+\includegraphics[width=0.49\linewidth]{fig_atraso_N.pdf}\hfill
+\includegraphics[width=0.49\linewidth]{fig_atraso_M.pdf}
+\caption{Atraso do pior caminho (modelo lento, 85\,$^\circ$C). Esquerda:
+variando a largura $N$ dos operandos, com 4 MACs. Direita: variando o número
+de MACs, com $N=32$. Ponto: média das sementes; barra: mínimo e máximo.}
 \end{figure}
 
-\paragraph{Latência e largura.}
-Cada nível da árvore tem um registrador, então com $L$ lanes:
-\begin{equation}
-  \text{latência} = 3 + \log_2 L\ \text{ciclos}, \qquad
-  \text{largura de \texttt{sum\_out}} = 2N + \mathrm{GUARD} + \log_2 L\ \text{bits.}
-\end{equation}
-Cada nível soma dois números e por isso ganha 1 bit; assim a soma dos $L$
-acumuladores nunca estoura. A vazão passa a ser $L$ produtos por ciclo.
-Os sinais de controle (\texttt{valid\_in}, \texttt{first\_in}, \texttt{valid\_out})
-funcionam como no MAC simples e valem para todos os lanes.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{fig_dif.pdf}
+\caption{Diferença do atraso da rede CSA em relação ao baseline,
+$(t_{CSA}-t_{base})/t_{base}$. Abaixo de zero, a rede CSA é mais rápida.}
+\end{figure}
 
-\paragraph{Módulos novos.}
-\begin{center}
-\begin{tabular}{lp{9.5cm}}
-\toprule
-Arquivo & Descrição \\
-\midrule
-\texttt{mac\_pkg.vhd}      & Função \texttt{clog2} (log2 arredondado para cima). \\
-\texttt{soma\_arvore.vhd}  & Árvore de somadores com pipeline (reaproveita \texttt{somador} e \texttt{registrador}). \\
-\texttt{mac\_arvore.vhd}   & Topo: $L$ instâncias de \texttt{mac} (\texttt{for-generate}) + \texttt{soma\_arvore}. O módulo \texttt{mac} não foi alterado. \\
-\bottomrule
-\end{tabular}
-\end{center}
-Parâmetros de \texttt{mac\_arvore}: \texttt{N}, \texttt{GUARD} e \texttt{LANES}
-(potência de 2, $\ge 2$). Os vetores são passados ``achatados'':
-\texttt{a((k+1)*N-1 downto k*N)} é o elemento $k$.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.55\linewidth]{fig_area_N.pdf}
+\caption{Elementos lógicos em função de $N$, com 4 MACs (escala
+logarítmica). A área cresce com $N^2$ (os produtos parciais), e a rede CSA
+gasta de 14\% ($N=4$) a 2\% ($N=64$) a mais que o baseline: o acréscimo é quase fixo por MAC e fica diluído quando o multiplicador cresce.}
+\end{figure}
 
-\paragraph{Testes.}
-\texttt{tb\_soma\_arvore} compara a árvore com uma soma em laço (casos
-dirigidos, incluindo $-2^{71}$ em todas as entradas, e 500 aleatórios).
-\texttt{tb\_mac\_arvore} usa a mesma estrutura do \texttt{tb\_mac}
-(reset, operações simples, bolhas, reinício, extremos e 3000 ciclos
-aleatórios), com a referência $\mathrm{acc}_{ref}\mathrel{+}=\sum_k A_k B_k$.
-\texttt{LANES} é um \emph{generic} do testbench e o \texttt{Makefile} roda
-com $L=2$, $4$ e $8$. Um defeito inserido de propósito na árvore (somar o
-mesmo nó duas vezes) foi detectado.
-
-\section{Topo para a FPGA (limite de pinos)}
-
-A árvore de MACs com $L=8$ tem $8\times2\times32 = 512$ bits de entrada mais os
-controles (516 pinos), e o Cyclone IV EP4CGX150DF31C7 tem apenas 492 pinos de
-entrada. Por isso \texttt{mac\_arvore} \textbf{não} deve ser o topo na placa.
-O módulo \texttt{mac\_arvore\_fpga} resolve isso com 44 pinos de entrada e 33
-de saída:
-
+\paragraph{Análise.}
 \begin{itemize}
-  \item \textbf{Carga:} o valor é colocado em \texttt{dado} (32 bits), o lane
-        é escolhido em \texttt{lane} e um pulso em \texttt{wr\_a} ou
-        \texttt{wr\_b} grava $A_k$ ou $B_k$ em registradores internos.
-  \item \textbf{Execução:} \texttt{executa} $=1$ dispara uma operação do MAC
-        (com \texttt{first\_in} como antes). Os operandos ficam guardados, então
-        manter \texttt{executa} em 1 repete a operação a cada ciclo.
-  \item \textbf{Leitura:} o resultado ($75$ bits para $L=8$) é lido em janelas
-        de 32 bits escolhidas por \texttt{sel\_saida} (0 = menos
-        significativa), com extensão de sinal.
+  \item \textbf{Largura dos operandos.} A rede CSA perde para operandos
+  pequenos ($N=4$: $+8{,}7\%$) e passa a ganhar a partir de $N=16$, com a
+  vantagem crescendo até $N=64$ ($-4{,}1\%$). No baseline, cada MAC tem dois
+  somadores com propagação de carry de $W=2N+2$ bits, cujo atraso cresce com
+  $N$; o CSA 4:2 tem atraso fixo (dois níveis de FA), qualquer que seja $N$.
+  \item \textbf{Número de MACs.} Com 2 e 4 MACs a rede CSA é mais rápida; com
+  8 e 16 ela perde ($+18{,}4\%$ com 16). De 2 para 16 MACs, o atraso do
+  baseline cresce cerca de 0,9\,ns por MAC, e o da rede CSA cerca de 1,2\,ns.
+  Isso é consistente com a hipótese (não verificada no detalhe do caminho
+  crítico) de que, na FPGA, cada CSA 4:2 vira dois níveis de LUT com
+  roteamento, enquanto as cadeias de carry dedicadas dos somadores em série do
+  baseline avançam quase em paralelo, de modo que cada somador a mais custa
+  pouco. Em ASIC, sem cadeia de carry dedicada, o CSA tende a levar vantagem
+  também com muitos MACs.
+  \item \textbf{Área.} A rede CSA gasta um pouco mais, porque passa dois
+  vetores ($S$ e $C$) de um MAC ao outro e o CSA usa dois FA por bit, contra um
+  somador por bit no baseline.
 \end{itemize}
 
-O \texttt{tb\_mac\_arvore\_fpga} carrega vetores, executa e confere as janelas
-(produto simples, acumulação, resultado negativo e o extremo $2^{64}$).
-No Quartus, defina \texttt{mac\_arvore\_fpga} como \emph{top-level entity}
-(\emph{Assignments $\to$ Settings $\to$ General}) e use VHDL-2008.
-Os sinais \texttt{rst}, \texttt{wr\_*}, \texttt{executa} etc.\ vêm de
-chaves/botões ou de um módulo de controle; se forem botões, é preciso
-sincronizá-los e tratar \emph{debounce}.
-
-\section{Síntese em FPGA}
-
-\begin{itemize}
-  \item Todas as saídas dos estágios são registradas, então o caminho crítico é
-        o multiplicador \emph{ou} o somador de 72 bits, nunca os dois juntos.
-  \item O multiplicador $32\times32$ é dividido pela ferramenta em vários blocos
-        DSP; dependendo do dispositivo, a ferramenta pode usar os registradores
-        internos do DSP para absorver \texttt{REG $P$}.
-  \item O arquivo \texttt{fpga/mac.sdc} traz uma restrição de clock de exemplo
-        (100 MHz). Ajuste o período para a frequência desejada.
-  \item Para usar em placa, é preciso um \emph{wrapper} que ligue \texttt{clk},
-        \texttt{rst} e as entradas a pinos, chaves ou a um módulo de
-        controle (por exemplo, uma memória que alimenta $A$ e $B$).
-\end{itemize}
-
-Resultados do Quartus Prime 20.1 (Lite) para o topo \texttt{mac\_arvore\_fpga}
-com $L=8$ lanes, $N=32$ e \texttt{GUARD}$=8$, com a restrição de clock de
-100 MHz (\texttt{fpga/mac.sdc}):
-
-\begin{center}
-\begin{tabular}{lr}
-\toprule
-Item & Valor \\
-\midrule
-Dispositivo & Cyclone IV GX EP4CGX150DF31C7 \\
-Elementos lógicos & 3\,155 / 149\,760 (2\%) \\
-Registradores & 2\,155 (1\%) \\
-Multiplicadores embarcados 9 bits & 64 / 720 (9\%) \\
-Memória & 0 bits \\
-Pinos de E/S & 77 / 508 (15\%) \\
-$f_{max}$ (modelo \emph{Slow} 85\,\textdegree C) & 103,6 MHz \\
-$f_{max}$ (modelo \emph{Slow} 0\,\textdegree C) & 116,4 MHz \\
-Folga de \emph{setup} em 100 MHz (85\,\textdegree C) & $+0{,}35$ ns \\
-\bottomrule
-\end{tabular}
-\end{center}
-
-Cada MAC usa 8 multiplicadores de 9 bits ($32\times32$ com sinal) e cerca de
-320 elementos lógicos; os 8 lanes somam 64 multiplicadores. O caminho crítico
-é o estágio do multiplicador (\texttt{reg\_b} $\to$ \texttt{reg\_prod}, atraso de
-dados de $\approx 10{,}1$ ns), como esperado: o pipeline separa o multiplicador
-do somador de 72 bits, e o multiplicador passa a limitar a frequência.
-Para frequências maiores seria preciso dividir o multiplicador em mais um
-estágio de pipeline.
-
-\paragraph{Reprodução.} O projeto está em \texttt{quartus/projeto/}
-(abrir \texttt{mac\_arvore.qpf}); ele já usa VHDL-2008 e o \texttt{mac.sdc}.
-Sem o arquivo de restrição o Quartus assume um clock de 1 ns e reporta
-\emph{slack} negativo, mesmo com a $f_{max}$ correta.
-
-\section{Como executar}
-
-Requer GHDL com suporte a VHDL-2008. Na pasta do projeto:
-\begin{center}
-\begin{tabular}{ll}
-\texttt{make}      & roda todos os testbenches \\
-\texttt{make test\_arvore} & roda só a árvore de MACs ($L=2,4,8$) \\
-\texttt{make test\_mac} & roda só o testbench do MAC \\
-\texttt{make wave} & gera \texttt{build/tb\_mac.ghw} para o GTKWave \\
-\texttt{make clean} & apaga os arquivos gerados \\
-\end{tabular}
-\end{center}
-
-\paragraph{Estrutura de pastas.}
-\begin{center}
-\begin{tabular}{ll}
-\texttt{src/}  & código do circuito (8 módulos) \\
-\texttt{tb/}   & pacote de apoio e testbenches \\
-\texttt{fpga/} & restrição de clock de exemplo \\
-\texttt{doc/}  & este documento \\
-\texttt{Makefile} & compilação e simulação \\
-\end{tabular}
-\end{center}
+\paragraph{Medida com pinos reais.} Compilando as redes diretamente, sem o
+invólucro e com os pinos reais da FPGA ($N=32$, 4 MACs, 4 sementes), o atraso
+entrada$\to$saída foi de 36,5\,ns no baseline e 40,5\,ns na rede CSA. Mais da
+metade desse tempo é dos buffers de E/S e do roteamento até os 322 pinos,
+espalhados pelo chip, o que mascara a diferença entre as redes; por isso a
+comparação usa o invólucro com pinos virtuais.
 
 \end{document}
