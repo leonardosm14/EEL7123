@@ -1,4 +1,6 @@
-# Restrição de clock de exemplo (Quartus/TimeQuest e similares).
-# 100 MHz = período de 10 ns. Ajuste conforme a placa/meta de frequência.
-create_clock -name clk -period 10.000 [get_ports clk]
-derive_clock_uncertainty
+# Circuito combinacional: não há clock. Usa-se um clock virtual só como
+# referência, com atraso zero nas entradas e saídas. Assim a folga (slack)
+# do pior caminho entrada -> saída dá o atraso:  atraso = periodo - folga.
+create_clock -name vclk -period 100.000
+set_input_delay  -clock vclk 0 [all_inputs]
+set_output_delay -clock vclk 0 [all_outputs]

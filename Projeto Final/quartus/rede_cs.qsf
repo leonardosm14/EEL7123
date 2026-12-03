@@ -1,0 +1,17 @@
+# Revisão rede_cs - Cyclone IV GX EP4CGX150DF31C7
+set_global_assignment -name FAMILY "Cyclone IV GX"
+set_global_assignment -name DEVICE EP4CGX150DF31C7
+set_global_assignment -name TOP_LEVEL_ENTITY rede_cs
+set_global_assignment -name PROJECT_OUTPUT_DIRECTORY saida_cs
+set_global_assignment -name VHDL_INPUT_VERSION VHDL_2008
+set_global_assignment -name MAX_CORE_JUNCTION_TEMP 85
+set_global_assignment -name VHDL_FILE ../src/csa_4_2.vhd
+set_global_assignment -name VHDL_FILE ../src/mult_cs.vhd
+set_global_assignment -name VHDL_FILE ../src/mac_base.vhd
+set_global_assignment -name VHDL_FILE ../src/mac_cs.vhd
+set_global_assignment -name VHDL_FILE ../src/rede_base.vhd
+set_global_assignment -name VHDL_FILE ../src/rede_cs.vhd
+set_global_assignment -name SDC_FILE ../fpga/mac.sdc
+
+set_global_assignment -name LAST_QUARTUS_VERSION "20.1.0 Lite Edition"
+set_global_assignment -name SEED 4
