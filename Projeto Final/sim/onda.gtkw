@@ -1,0 +1,44 @@
+[timestart] 0
+[size] 1400 800
+*-24.000000 0
+-Operandos
+@22
+tb_onda.a0[31:0]
+@22
+tb_onda.a1[31:0]
+@22
+tb_onda.a2[31:0]
+@22
+tb_onda.a3[31:0]
+@22
+tb_onda.b0[31:0]
+@22
+tb_onda.b1[31:0]
+@22
+tb_onda.b2[31:0]
+@22
+tb_onda.b3[31:0]
+@200
+-Baseline
+@22
+tb_onda.dut_base.gen_mac(0).mac.acc_out[65:0]
+@22
+tb_onda.dut_base.gen_mac(1).mac.acc_out[65:0]
+@22
+tb_onda.dut_base.gen_mac(2).mac.acc_out[65:0]
+@22
+tb_onda.y_base[65:0]
+@200
+-Rede CSA 4:2
+@22
+tb_onda.dut_cs.gen_mac(3).mac.s_out[65:0]
+@22
+tb_onda.dut_cs.gen_mac(3).mac.c_out[65:0]
+@22
+tb_onda.y_cs[65:0]
+@200
+-Conferencia
+@22
+tb_onda.ref[65:0]
+@28
+tb_onda.ok
